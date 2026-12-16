@@ -1,0 +1,97 @@
+{
+  "etapa": "03_lumi",
+  "status": "ok",
+  "inicio": "2026-12-16T10:00:00-03:00",
+  "fim": "2026-12-16T10:05:00-03:00",
+  "duracao_s": 300.0,
+  "erros": [],
+  "fixture": true,
+  "nota": "Fixture ilustrativa: valores inventados para testar o make_report.py. Não são resultados da VM.",
+  "modelo": "ceia-br/lumi-4b",
+  "revisao": "0000000000000000000000000000000000000000",
+  "trust_remote_code": false,
+  "model_card": {
+    "requisitos_detectados": {
+      "transformers": ">=4.57"
+    },
+    "instalados": {
+      "transformers": "4.57.1",
+      "accelerate": "1.11.0",
+      "bitsandbytes": "0.48.2"
+    },
+    "ignorados": []
+  },
+  "thinking_desligado_via": "enable_thinking=False",
+  "arquitetura": {
+    "model_type": "nemotron_h",
+    "num_camadas": 42,
+    "num_parametros_b": 3.97,
+    "tipos_camada": {
+      "mamba": 21,
+      "atencao": 4,
+      "mlp": 17,
+      "outro": 0
+    },
+    "padrao": "M-M-M-M*-M-M-M-M*-...",
+    "target_modules": {
+      "atencao": [
+        "q_proj",
+        "k_proj",
+        "v_proj",
+        "o_proj"
+      ],
+      "mamba": [
+        "in_proj",
+        "out_proj"
+      ],
+      "mlp": [
+        "up_proj",
+        "down_proj"
+      ],
+      "outros": []
+    },
+    "caminho_rapido_mamba": false,
+    "detalhe_caminho_rapido": "is_fast_path_available=False (mamba_ssm ausente)",
+    "kernels_mamba_instalados": false
+  },
+  "bf16": {
+    "status": "pulado",
+    "motivo": "regra (a) 02_mem: estimativa bf16 9.53 GB (parâmetros × 2 bytes × 1,2) > 7.00 GB utilizáveis (GPU conta no cgroup); parâmetros via config",
+    "conclusivo": true,
+    "tempo_carga_s": null,
+    "tokens_por_s": null,
+    "pico_cuda_gb": null,
+    "pico_cgroup_gb": null,
+    "exemplos": []
+  },
+  "4bit": {
+    "status": "ok",
+    "motivo": null,
+    "conclusivo": true,
+    "bitsandbytes_versao": "0.48.2",
+    "tempo_carga_s": 52.0,
+    "tokens_por_s": 6.1,
+    "pico_cuda_gb": 3.2,
+    "pico_cgroup_gb": 4.6,
+    "exemplos": [
+      {
+        "pergunta": "O que faz a ANEEL? Responda em uma frase.",
+        "resposta": "[fixture] Regula e fiscaliza o setor elétrico brasileiro.",
+        "tokens_gerados": 12,
+        "tempo_s": 1.3
+      },
+      {
+        "pergunta": "O que é a tarifa de energia elétrica? Responda em uma frase.",
+        "resposta": "É o valor cobrado por quilowatt-hora consumido, definido pela ANEEL para cada distribuidora.",
+        "tokens_gerados": 14,
+        "tempo_s": 1.5
+      },
+      {
+        "pergunta": "Qual a diferença entre geração e distribuição de energia elétrica? Responda em uma frase.",
+        "resposta": "A geração produz a energia nas usinas, e a distribuição a leva das subestações até os consumidores.",
+        "tokens_gerados": 15,
+        "tempo_s": 1.6
+      }
+    ]
+  }
+}

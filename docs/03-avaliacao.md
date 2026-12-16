@@ -1,0 +1,64 @@
+# 03. Avaliação
+
+## Token F1 (como o Kaggle descreve)
+
+Para cada pergunta:
+
+1. Normaliza maiúsculas, minúsculas e acentos.
+2. Usa pontuação como separador.
+3. Compara palavras e sequências numéricas.
+4. Cada token repetido conta até o menor número de ocorrências entre resposta e gabarito.
+5. Precisão = tokens enviados que batem / tokens enviados.
+6. Revocação = tokens do gabarito que aparecem / tokens do gabarito.
+7. F1 = média harmônica. Resposta vazia ou sem tokens vale 0.
+
+A nota final é a média do F1 por pergunta.
+
+## Implementação de referência
+
+Fica em `src/eval/token_f1.py`, com testes em `tests/test_token_f1.py`.
+
+```python
+import re
+import unicodedata
+from collections import Counter
+
+def normalize(text: str) -> list[str]:
+    text = unicodedata.normalize("NFKD", text.lower())
+    text = "".join(c for c in text if not unicodedata.combining(c))
+    return re.findall(r"[a-z0-9]+", text)
+
+def token_f1(pred: str, gold: str) -> float:
+    p, g = normalize(pred), normalize(gold)
+    if not p or not g:
+        return 0.0
+    common = sum((Counter(p) & Counter(g)).values())
+    if common == 0:
+        return 0.0
+    precision, recall = common / len(p), common / len(g)
+    return 2 * precision * recall / (precision + recall)
+```
+
+**Pendente:** confirmar que bate com o Kaggle. Pontos de dúvida: como "1.234,5" é dividido e se há remoção de stopwords. Ajustar aqui quando confirmar.
+
+## O que isso significa na prática
+
+- Cada palavra a mais na resposta derruba a precisão. Responder só o essencial.
+- Números contam como tokens: acertar o valor exato importa muito.
+- Repetir a pergunta na resposta piora a nota.
+- Vale medir na validação o efeito de `max_new_tokens` e de pós-processamento (cortar frases de abertura).
+
+## Protocolo para comparar experimentos
+
+1. Mesma validação local (`data/processed/qa_val.jsonl`, versão registrada).
+2. Mesmo prompt e mesmos parâmetros de geração, a não ser que seja isso que está sendo testado.
+3. Registrar: Token F1 médio, precisão média, revocação média, tamanho médio da resposta.
+4. Só mandar para o Kaggle o que melhorou na validação local.
+5. Para as 2 submissões finais, priorizar validação local sobre placar público.
+
+## Baselines
+
+| Modelo | Token F1 val | Kaggle público |
+| --- | --- | --- |
+| Lumi-4B sem treino, prompt simples | | |
+| Lumi-4B sem treino, prompt "responda curto" | | |

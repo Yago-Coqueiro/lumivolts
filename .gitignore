@@ -1,0 +1,37 @@
+# segredos
+.env
+.env.*
+!.env.example
+*.key
+
+# dados e artefatos pesados
+data/**
+!data/**/
+!data/**/.gitkeep
+outputs/
+submissions/
+wandb/
+*.safetensors
+*.bin
+*.pt
+
+# python
+__pycache__/
+*.pyc
+.venv/
+.ipynb_checkpoints/
+.ruff_cache/
+
+# kit da VM e relatórios gerados
+reports/
+vm_kit.zip
+relatorio_vm.zip
+scripts/vm/env.sh
+
+# claude code: comandos e agentes do projeto vão para o git (o ignore global de cada pessoa pode esconder .claude/)
+!.claude/
+.claude/*
+!.claude/commands/
+!.claude/agents/
+.claude/settings.local.json
+.pytest_cache/

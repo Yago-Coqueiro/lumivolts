@@ -1,0 +1,45 @@
+{
+  "etapa": "00_env",
+  "status": "ok",
+  "inicio": "2026-12-16T10:00:00-03:00",
+  "fim": "2026-12-16T10:05:00-03:00",
+  "duracao_s": 300.0,
+  "erros": [],
+  "fixture": true,
+  "nota": "Fixture ilustrativa: valores inventados para testar o make_report.py. Não são resultados da VM.",
+  "venv": "/home/jovyan/venvs/lumi",
+  "venv_criado_agora": true,
+  "python": "3.12.16",
+  "pip": "26.3",
+  "arch": "aarch64",
+  "so": "Debian GNU/Linux 12 (bookworm)",
+  "ferramentas": {
+    "git": "2.39.5",
+    "tar": "1.34",
+    "unzip": null,
+    "zip": null,
+    "gcc": null,
+    "g++": null,
+    "make": null,
+    "nvidia-smi": "580.95",
+    "timeout": "9.1",
+    "nohup": "9.1"
+  },
+  "driver_nvidia": "580.95",
+  "cuda_driver": "13.0",
+  "cgroup": {
+    "versao": 2,
+    "memory_max_gb": 10.0,
+    "memory_current_gb": 1.0,
+    "cpu_max": "400000 100000",
+    "cpus": 4.0,
+    "oom_group": 1
+  },
+  "disco": {
+    "home_total_gb": 98.0,
+    "home_livre_gb": 91.2,
+    "raiz_livre_gb": 20.1,
+    "tmp_livre_gb": 20.1
+  },
+  "env_sh": "scripts/vm/env.sh"
+}

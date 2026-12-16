@@ -1,0 +1,45 @@
+{
+  "etapa": "04_kernels",
+  "status": "ok",
+  "inicio": "2026-12-16T10:00:00-03:00",
+  "fim": "2026-12-16T10:05:00-03:00",
+  "duracao_s": 300.0,
+  "erros": [],
+  "fixture": true,
+  "nota": "Fixture ilustrativa: valores inventados para testar o make_report.py. Não são resultados da VM.",
+  "torch_cuda": "13.0",
+  "tentativas": [
+    {
+      "nome": "wheel",
+      "ok": false,
+      "pulado": false,
+      "motivo": null,
+      "duracao_s": 95.0,
+      "log": "reports/vm/logs/04_wheel.log",
+      "erro_resumo": "sem wheel pré-compilado para aarch64; build sem nvcc"
+    },
+    {
+      "nome": "compilacao",
+      "ok": false,
+      "pulado": true,
+      "motivo": "gcc/g++ ausente (sem root para instalar)",
+      "duracao_s": 0.0,
+      "log": null,
+      "erro_resumo": null
+    }
+  ],
+  "resultado": "fallback",
+  "versoes": {
+    "mamba_ssm": null,
+    "causal_conv1d": null,
+    "nvcc": null
+  },
+  "velocidade": {
+    "precisao": "4bit",
+    "sem_kernel_tps": 5.8,
+    "com_kernel_tps": null,
+    "ganho_x": null,
+    "caminho_rapido_mamba": null,
+    "fonte": "bench"
+  }
+}

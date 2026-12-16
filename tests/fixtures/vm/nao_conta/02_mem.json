@@ -1,0 +1,218 @@
+{
+  "etapa": "02_mem",
+  "status": "ok",
+  "inicio": "2026-12-16T10:00:00-03:00",
+  "fim": "2026-12-16T10:05:00-03:00",
+  "duracao_s": 300.0,
+  "erros": [],
+  "fixture": true,
+  "nota": "Fixture ilustrativa: valores inventados para testar o make_report.py. Não são resultados da VM.",
+  "memory_max_gb": 10.0,
+  "memory_current_inicial_gb": 1.75,
+  "passo_gb": 1,
+  "limite_pct": 0.8,
+  "teto_gb": 20,
+  "min_livre_gb": 16,
+  "curva": [
+    {
+      "gb_alocados": 0,
+      "memory_current_gb": 2.1,
+      "working_set_gb": 1.35,
+      "cuda_livre_gb": 111.0,
+      "cuda_total_gb": 121.7,
+      "t_s": 0.0,
+      "livre_gb": 111.0
+    },
+    {
+      "gb_alocados": 1,
+      "memory_current_gb": 2.1,
+      "working_set_gb": 1.35,
+      "cuda_livre_gb": 110.0,
+      "cuda_total_gb": 121.7,
+      "t_s": 0.4,
+      "livre_gb": 110.0
+    },
+    {
+      "gb_alocados": 2,
+      "memory_current_gb": 2.1,
+      "working_set_gb": 1.35,
+      "cuda_livre_gb": 109.0,
+      "cuda_total_gb": 121.7,
+      "t_s": 0.8,
+      "livre_gb": 109.0
+    },
+    {
+      "gb_alocados": 3,
+      "memory_current_gb": 2.11,
+      "working_set_gb": 1.36,
+      "cuda_livre_gb": 108.0,
+      "cuda_total_gb": 121.7,
+      "t_s": 1.2,
+      "livre_gb": 108.0
+    },
+    {
+      "gb_alocados": 4,
+      "memory_current_gb": 2.11,
+      "working_set_gb": 1.36,
+      "cuda_livre_gb": 107.0,
+      "cuda_total_gb": 121.7,
+      "t_s": 1.6,
+      "livre_gb": 107.0
+    },
+    {
+      "gb_alocados": 5,
+      "memory_current_gb": 2.11,
+      "working_set_gb": 1.36,
+      "cuda_livre_gb": 106.0,
+      "cuda_total_gb": 121.7,
+      "t_s": 2.0,
+      "livre_gb": 106.0
+    },
+    {
+      "gb_alocados": 6,
+      "memory_current_gb": 2.11,
+      "working_set_gb": 1.36,
+      "cuda_livre_gb": 105.0,
+      "cuda_total_gb": 121.7,
+      "t_s": 2.4,
+      "livre_gb": 105.0
+    },
+    {
+      "gb_alocados": 7,
+      "memory_current_gb": 2.11,
+      "working_set_gb": 1.36,
+      "cuda_livre_gb": 104.0,
+      "cuda_total_gb": 121.7,
+      "t_s": 2.8,
+      "livre_gb": 104.0
+    },
+    {
+      "gb_alocados": 8,
+      "memory_current_gb": 2.12,
+      "working_set_gb": 1.37,
+      "cuda_livre_gb": 103.0,
+      "cuda_total_gb": 121.7,
+      "t_s": 3.2,
+      "livre_gb": 103.0
+    },
+    {
+      "gb_alocados": 9,
+      "memory_current_gb": 2.12,
+      "working_set_gb": 1.37,
+      "cuda_livre_gb": 102.0,
+      "cuda_total_gb": 121.7,
+      "t_s": 3.6,
+      "livre_gb": 102.0
+    },
+    {
+      "gb_alocados": 10,
+      "memory_current_gb": 2.12,
+      "working_set_gb": 1.37,
+      "cuda_livre_gb": 101.0,
+      "cuda_total_gb": 121.7,
+      "t_s": 4.0,
+      "livre_gb": 101.0
+    },
+    {
+      "gb_alocados": 11,
+      "memory_current_gb": 2.12,
+      "working_set_gb": 1.37,
+      "cuda_livre_gb": 100.0,
+      "cuda_total_gb": 121.7,
+      "t_s": 4.4,
+      "livre_gb": 100.0
+    },
+    {
+      "gb_alocados": 12,
+      "memory_current_gb": 2.12,
+      "working_set_gb": 1.37,
+      "cuda_livre_gb": 99.0,
+      "cuda_total_gb": 121.7,
+      "t_s": 4.8,
+      "livre_gb": 99.0
+    },
+    {
+      "gb_alocados": 13,
+      "memory_current_gb": 2.13,
+      "working_set_gb": 1.38,
+      "cuda_livre_gb": 98.0,
+      "cuda_total_gb": 121.7,
+      "t_s": 5.2,
+      "livre_gb": 98.0
+    },
+    {
+      "gb_alocados": 14,
+      "memory_current_gb": 2.13,
+      "working_set_gb": 1.38,
+      "cuda_livre_gb": 97.0,
+      "cuda_total_gb": 121.7,
+      "t_s": 5.6,
+      "livre_gb": 97.0
+    },
+    {
+      "gb_alocados": 15,
+      "memory_current_gb": 2.13,
+      "working_set_gb": 1.38,
+      "cuda_livre_gb": 96.0,
+      "cuda_total_gb": 121.7,
+      "t_s": 6.0,
+      "livre_gb": 96.0
+    },
+    {
+      "gb_alocados": 16,
+      "memory_current_gb": 2.13,
+      "working_set_gb": 1.38,
+      "cuda_livre_gb": 95.0,
+      "cuda_total_gb": 121.7,
+      "t_s": 6.4,
+      "livre_gb": 95.0
+    },
+    {
+      "gb_alocados": 17,
+      "memory_current_gb": 2.13,
+      "working_set_gb": 1.38,
+      "cuda_livre_gb": 94.0,
+      "cuda_total_gb": 121.7,
+      "t_s": 6.8,
+      "livre_gb": 94.0
+    },
+    {
+      "gb_alocados": 18,
+      "memory_current_gb": 2.14,
+      "working_set_gb": 1.39,
+      "cuda_livre_gb": 93.0,
+      "cuda_total_gb": 121.7,
+      "t_s": 7.2,
+      "livre_gb": 93.0
+    },
+    {
+      "gb_alocados": 19,
+      "memory_current_gb": 2.14,
+      "working_set_gb": 1.39,
+      "cuda_livre_gb": 92.0,
+      "cuda_total_gb": 121.7,
+      "t_s": 7.6,
+      "livre_gb": 92.0
+    },
+    {
+      "gb_alocados": 20,
+      "memory_current_gb": 2.14,
+      "working_set_gb": 1.39,
+      "cuda_livre_gb": 91.0,
+      "cuda_total_gb": 121.7,
+      "t_s": 8.0,
+      "livre_gb": 91.0
+    }
+  ],
+  "motivo_parada": "teto_gb",
+  "inclinacao": 0.0,
+  "conta_no_cgroup": false,
+  "gb_utilizaveis": 20.0,
+  "gb_utilizaveis_limite_inferior": true,
+  "working_set_inicial_gb": 1.0,
+  "gb_alocados_max": 20.0,
+  "inclinacao_memory_current": 0.0,
+  "aviso": null,
+  "memoria_unificada": true,
+  "fonte_memoria_livre": "cudaMemGetInfo"
+}

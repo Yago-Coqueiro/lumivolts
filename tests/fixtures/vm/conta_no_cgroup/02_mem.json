@@ -1,0 +1,92 @@
+{
+  "etapa": "02_mem",
+  "status": "ok",
+  "inicio": "2026-12-16T10:00:00-03:00",
+  "fim": "2026-12-16T10:05:00-03:00",
+  "duracao_s": 300.0,
+  "erros": [],
+  "fixture": true,
+  "nota": "Fixture ilustrativa: valores inventados para testar o make_report.py. Não são resultados da VM.",
+  "memory_max_gb": 10.0,
+  "memory_current_inicial_gb": 1.75,
+  "passo_gb": 1,
+  "limite_pct": 0.8,
+  "teto_gb": 20,
+  "min_livre_gb": 16,
+  "curva": [
+    {
+      "gb_alocados": 0,
+      "memory_current_gb": 2.1,
+      "working_set_gb": 1.35,
+      "cuda_livre_gb": 111.0,
+      "cuda_total_gb": 121.7,
+      "t_s": 0.0,
+      "livre_gb": 111.0
+    },
+    {
+      "gb_alocados": 1,
+      "memory_current_gb": 3.1,
+      "working_set_gb": 2.35,
+      "cuda_livre_gb": 110.0,
+      "cuda_total_gb": 121.7,
+      "t_s": 0.6,
+      "livre_gb": 110.0
+    },
+    {
+      "gb_alocados": 2,
+      "memory_current_gb": 4.1,
+      "working_set_gb": 3.35,
+      "cuda_livre_gb": 109.0,
+      "cuda_total_gb": 121.7,
+      "t_s": 1.2,
+      "livre_gb": 109.0
+    },
+    {
+      "gb_alocados": 3,
+      "memory_current_gb": 5.1,
+      "working_set_gb": 4.35,
+      "cuda_livre_gb": 108.0,
+      "cuda_total_gb": 121.7,
+      "t_s": 1.8,
+      "livre_gb": 108.0
+    },
+    {
+      "gb_alocados": 4,
+      "memory_current_gb": 6.1,
+      "working_set_gb": 5.35,
+      "cuda_livre_gb": 107.0,
+      "cuda_total_gb": 121.7,
+      "t_s": 2.4,
+      "livre_gb": 107.0
+    },
+    {
+      "gb_alocados": 5,
+      "memory_current_gb": 7.1,
+      "working_set_gb": 6.35,
+      "cuda_livre_gb": 106.0,
+      "cuda_total_gb": 121.7,
+      "t_s": 3.0,
+      "livre_gb": 106.0
+    },
+    {
+      "gb_alocados": 6,
+      "memory_current_gb": 8.1,
+      "working_set_gb": 7.35,
+      "cuda_livre_gb": 105.0,
+      "cuda_total_gb": 121.7,
+      "t_s": 3.6,
+      "livre_gb": 105.0
+    }
+  ],
+  "motivo_parada": "cgroup_80pct",
+  "inclinacao": 1.0,
+  "conta_no_cgroup": true,
+  "gb_utilizaveis": 6.65,
+  "gb_utilizaveis_limite_inferior": false,
+  "working_set_inicial_gb": 1.0,
+  "gb_alocados_max": 6.0,
+  "inclinacao_memory_current": 1.0,
+  "aviso": null,
+  "memoria_unificada": true,
+  "fonte_memoria_livre": "cudaMemGetInfo"
+}

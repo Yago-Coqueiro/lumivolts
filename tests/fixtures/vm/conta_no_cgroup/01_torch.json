@@ -1,0 +1,41 @@
+{
+  "etapa": "01_torch",
+  "status": "ok",
+  "inicio": "2026-12-16T10:00:00-03:00",
+  "fim": "2026-12-16T10:05:00-03:00",
+  "duracao_s": 300.0,
+  "erros": [],
+  "fixture": true,
+  "nota": "Fixture ilustrativa: valores inventados para testar o make_report.py. Não são resultados da VM.",
+  "tentativas": [
+    {
+      "indice": "cu130",
+      "url": "https://download.pytorch.org/whl/cu130",
+      "instalou": true,
+      "teste_ok": true,
+      "erro": null,
+      "duracao_s": 210.3,
+      "ja_instalado": false,
+      "conclusivo": false
+    }
+  ],
+  "indice_usado": "cu130",
+  "torch_versao": "2.9.1+cu130",
+  "cuda_runtime": "13.0",
+  "cuda_disponivel": true,
+  "gpu_nome": "NVIDIA GB10",
+  "capability": "12.1",
+  "arch_list": [
+    "sm_80",
+    "sm_90",
+    "sm_100",
+    "sm_120"
+  ],
+  "matmul_bf16": {
+    "ok": true,
+    "tempo_ms": 3.1,
+    "tflops": 44.2,
+    "avisos": [],
+    "erro_relativo": 0.008
+  }
+}
