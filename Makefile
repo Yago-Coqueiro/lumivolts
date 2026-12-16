@@ -1,7 +1,7 @@
 # Alvos do projeto. Kit da VM: scripts/vm/README.md
 PY ?= .venv/bin/python
 
-.PHONY: vm-kit vm-check vm-test
+.PHONY: vm-kit vm-check vm-test infer-kit test
 
 vm-kit:            ## gera vm_kit.zip para subir na VM pelo JupyterLab
 	python3 scripts/vm/make_kit.py
@@ -14,10 +14,19 @@ vm-check:          ## sintaxe e dry-run de todo o kit (sem GPU, sem rede); falha
 	bash scripts/vm/run_all.sh --dry-run; \
 	python3 scripts/vm/make_report.py --dry-run --entrada "$$T/reports"; \
 	python3 scripts/vm/03_lumi_smoke.py --bench --dry-run --precision bf16 --out "$$T/reports/bench.json"; \
+	python3 scripts/vm/05_carga.py --dry-run; \
+	python3 scripts/vm/06_copia.py --dry-run; \
 	python3 scripts/vm/make_kit.py --dry-run > /dev/null; \
 	python3 scripts/vm/vmlib.py --dry-run > /dev/null; \
 	if [ -n "$$(ls -A "$$T/reports" 2>/dev/null)" ]; then echo "ERRO: o dry-run gravou: $$(ls -A "$$T/reports")"; exit 1; fi; \
 	echo "vm-check: bash -n, py_compile e dry-runs ok, nada gravado (temporários em $$T)"
 
 vm-test:           ## make_report.py com as fixtures (precisa de matplotlib e pytest no $(PY))
-	PYTHONDONTWRITEBYTECODE=1 $(PY) -m pytest -q -p no:cacheprovider tests/test_make_report.py
+	PYTHONDONTWRITEBYTECODE=1 $(PY) -m pytest -q -p no:cacheprovider tests/test_make_report.py tests/test_carga.py tests/test_copia.py
+
+infer-kit:         ## infer_kit.zip para a VM: src/, configs/infer.yaml e data/raw/test.csv (fora do git)
+	@test -f data/raw/test.csv || { echo "falta data/raw/test.csv (baixe do Kaggle)"; exit 1; }
+	@python3 -c "import zipfile, pathlib as P; fs = sorted(p for p in P.Path('src').rglob('*.py') if '__pycache__' not in p.parts) + [P.Path('configs/infer.yaml'), P.Path('data/raw/test.csv')]; z = zipfile.ZipFile('infer_kit.zip', 'w', zipfile.ZIP_DEFLATED); [z.write(f) for f in fs]; z.close(); print(f'infer_kit.zip: {len(fs)} arquivos')"
+
+test:              ## testes sem GPU (métrica, inferência e kit da VM)
+	PYTHONDONTWRITEBYTECODE=1 $(PY) -m pytest -q -p no:cacheprovider tests/

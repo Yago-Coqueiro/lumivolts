@@ -113,6 +113,13 @@ for tok in {"$VM_HOME","$HOME"}/.cache/huggingface/{token,stored_tokens} "${HF_H
   [[ -e "$tok" ]] && die "token do Hugging Face salvo em $tok: rode 'hf auth logout' (ou apague o arquivo) e rode de novo. O kit não precisa de token."
 done
 ensure_dirs
+# Os diagnósticos 05_carga e 06_copia (Etapa D.2) usam o mesmo cgroup: duas cargas juntas derrubariam o Jupyter
+for diag in 05_carga 06_copia; do
+  pd="$(cat "$REPORTS_DIR/$diag.pid" 2>/dev/null || true)"
+  if [[ -n "$pd" ]] && kill -0 "$pd" 2>/dev/null && tr '\0' ' ' < "/proc/$pd/cmdline" 2>/dev/null | grep -q "$diag.py"; then
+    die "o diagnóstico $diag está rodando (PID $pd): espere o fim"
+  fi
+done
 
 if [[ "$FOREGROUND" == 0 ]]; then
   if kit_rodando; then die "o kit já está rodando (PID $(cat "$PID_FILE")). Acompanhe com: tail -f $RUN_LOG"; fi

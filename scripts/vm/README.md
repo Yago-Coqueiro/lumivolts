@@ -49,6 +49,34 @@ tail -f reports/vm/run.log
 2. Cole o `relatorio.md` no Claude Code com o "Prompt de continuação" de `docs/prompts/mvp-1.5-vm-validada.md`.
 3. Se alguma etapa falhou, baixe também os logs: `python3 -m zipfile -c relatorio_vm.zip reports/vm`.
 
+## 5. Diagnóstico da carga (Etapa D.2)
+
+Se o `03` foi morto pelo vigia na carga, rode no terminal, com os notebooks fechados (~10 min, o Lumi já está no cache):
+
+```bash
+cd ~/nlp-desafio && cp -n reports/vm/05_carga.json reports/vm/05_carga_1612.json 2>/dev/null; ~/venvs/lumi/bin/python scripts/vm/05_carga.py 2>&1 | tee -a reports/vm/logs/05_carga.log
+```
+
+Ele fica neste terminal e termina com `===== fim =====` (o prompt volta; com erro de pré-requisito ou Ctrl+C, não aparece). Por padrão roda só o modo `pread`: lê cada tensor do arquivo para um buffer reaproveitado e copia direto para a GPU. Os modos `tensor` e `hf` (`--modos pread,tensor,hf`) morreram no vigia em 16/12 e ficam só para comparação: **eles devem morrer no vigia** (`morto pelo vigia de memória`), não é defeito. O `cp -n` guarda o JSON da rodada de 16/12 antes de ele ser regravado. Se o `pread` também morrer no vigia, isso é resultado: não rode de novo, traga os arquivos. Se o servidor cair, **não rode de novo**: o `05_carga.json` já tem os modos que terminaram, e as curvas `.jsonl` sobrevivem à queda. A última linha de `reports/vm/logs/05_carga.log` mostra em que modo caiu; traga os arquivos como estão.
+
+Depois, junte tudo num zip, baixe e extraia em `reports/vm/carga05/` no repositório local (`python3 -m zipfile -e carga05.zip reports/vm/carga05/`; o zip guarda só os nomes) (as curvas têm centenas de KB, não cabem no chat):
+
+```bash
+python3 -m zipfile -c carga05.zip reports/vm/05_carga*.json reports/vm/logs/05_carga.log reports/vm/logs/05_*_curva.jsonl
+```
+
+## 6. Micro-teste de cópia para a GPU (Etapa D.2)
+
+Sem modelo, ~2 min. Com os notebooks fechados e nada do kit rodando:
+
+```bash
+cd ~/nlp-desafio && ~/venvs/lumi/bin/python scripts/vm/06_copia.py 2>&1 | tee -a reports/vm/logs/06_copia.log
+```
+
+Termina com `===== fim =====` e grava `reports/vm/06_copia.json`. Cada método usa no máximo ~4,7 GB de RAM e é pulado se não couber abaixo do vigia.
+
+Se o servidor cair, **não rode de novo**: o `06_copia.json` já tem os métodos que terminaram. Para trazer o resultado: `python3 -m zipfile -c copia06.zip reports/vm/06_copia.json reports/vm/logs/06_copia.log`.
+
 ## Se algo der errado
 
 | Situação | O que fazer |

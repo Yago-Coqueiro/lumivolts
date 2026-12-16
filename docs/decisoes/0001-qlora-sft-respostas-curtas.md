@@ -1,7 +1,7 @@
 # ADR-0001: QLoRA com SFT em respostas curtas
 
 - **Data:** 2026-12-13
-- **Status:** proposta
+- **Status:** substituída por ADR-0002 na parte do método (QLoRA → LoRA bf16); o resto (SFT, respostas curtas) segue proposta
 
 ## Contexto
 

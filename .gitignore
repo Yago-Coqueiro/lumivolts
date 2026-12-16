@@ -25,6 +25,7 @@ __pycache__/
 # kit da VM e relatórios gerados
 reports/
 vm_kit.zip
+infer_kit.zip
 relatorio_vm.zip
 scripts/vm/env.sh
 

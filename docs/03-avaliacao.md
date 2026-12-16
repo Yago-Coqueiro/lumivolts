@@ -60,5 +60,5 @@ def token_f1(pred: str, gold: str) -> float:
 
 | Modelo | Token F1 val | Kaggle público |
 | --- | --- | --- |
-| Lumi-4B sem treino, prompt simples | | |
-| Lumi-4B sem treino, prompt "responda curto" | | |
+| Lumi-4B sem treino, prompt simples | — | não enviado (47,1 tokens/resposta, 8 de 40 cortadas em 64) |
+| Lumi-4B sem treino, prompt "responda curto" (EXP-000) | — | 0,17510 |

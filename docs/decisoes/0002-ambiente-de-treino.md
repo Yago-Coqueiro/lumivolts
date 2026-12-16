@@ -1,7 +1,7 @@
 # ADR-0002: Ambiente de treino
 
 - **Data:** 2026-12-15
-- **Status:** proposta
+- **Status:** aceita (2026-12-16, OK do Felipe)
 
 ## Contexto
 
@@ -26,7 +26,26 @@ Desempate: se `04_kernels.json` der `resultado: fallback` e a época estimada co
 
 ## Decisão
 
-Pendente do relatório do kit de validação (MVP 1.5, Etapa D).
+**LoRA bf16 na VM, com o modelo carregado por `pread` (`src/model/load.py`).** Nem a opção 1 nem a 3 como estavam escritas: o veredito automático do kit ("treinar fora da VM") veio de uma causa que o diagnóstico D.2 isolou e contornou.
+
+O que a VM mediu em 16/12 (servidor "Notebook NLP – 1/3 de GPU": GB10 via MPS, 33% dos SMs, 26 GiB de VRAM, 4 vCPUs, `memory.max` 9,31 GB, GPU em `Exclusive_Process`):
+
+| Pergunta | Resposta medida | Fonte |
+| --- | --- | --- |
+| A memória da GPU conta no cgroup? | Não: 12 GB alocados na GPU, `memory.current` parado em ~1,7 GB | `02_mem.json` |
+| Que PyTorch funciona? | 2.14.1+cu130, sm_121, matmul bf16 a 28,8 TFLOPS | `01_torch.json` |
+| O Lumi carrega e gera? | `from_pretrained` em bf16 **e** em 4-bit morre no vigia (7,9 GB de RAM) durante a carga. A causa é o mmap do safetensors: as páginas do arquivo viram RAM do processo na cópia para a GPU (copiar memória comum não conta: `06_copia.json`, 6/6 métodos). Lendo cada tensor para um buffer reaproveitado (`pread`): pico de **2,33 GB** de RAM, carga em 12,7 s, 7,71 GB na GPU, 263/263 chaves, conferência byte a byte ok, **20,95 tok/s** | `03_lumi.json`, `05_carga.json` |
+| Kernels Mamba? | Fallback em PyTorch puro: a wheel não traz `causal_conv1d_cuda` e não há gcc para compilar | `04_kernels.json` |
+
+Por que LoRA bf16 e não QLoRA: com a GPU fora do cgroup, 7,7 GB de pesos bf16 cabem com folga nos 26 GiB de VRAM, e o caminho do 4-bit (bitsandbytes via `from_pretrained`) é justamente o que estoura a RAM. QLoRA traria dequantização mais lenta e uma carga própria para quantizar, sem ganho. Por que não fora da VM: não há limite que obrigue a sair; a VM tem a GPU e os dados.
+
+Riscos ainda não medidos: a memória do **treino** (ativações com gradient checkpointing, otimizador do adaptador, pico de RAM do dataloader) e a velocidade por época com os kernels em fallback. O primeiro treino com `--limit` (MVP 5) mede os dois; se a época passar do tempo de GPU do time, a opção 3 volta à mesa.
+
+Outros fatos para quem for treinar ou inferir:
+- `ceia-br/lumi-4b` redireciona para `ceia-research/lumi-4b`; revisão fixada `27b30f40b930fd05cee5e1c1f8790f70fa5b816d` (transformers 5.27.1 tem a classe `nemotron_h` nativa, sem `trust_remote_code`).
+- Camadas: 21 Mamba, 4 de atenção, 17 MLP. Módulos para o LoRA: `q_proj`, `k_proj`, `v_proj`, `o_proj`, `in_proj`, `out_proj`, `up_proj`, `down_proj`.
+- O `generation_config` do Lumi só para em `</s>` (id 2), mas o turno fecha com `<|im_end|>` (id 11): sem `eos_token_id=[11, 2]` o modelo segue gerando lixo até o limite de tokens.
+- A GPU em `Exclusive_Process` aceita um processo por vez: um processo recém-morto pode deixar "busy" por alguns segundos (os scripts tentam de novo).
 
 ## Consequências
 

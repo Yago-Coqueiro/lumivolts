@@ -4,4 +4,4 @@ Cada experimento tem um arquivo `EXP-NNN-nome-curto.md` (copie `_template.md`) e
 
 | ID | Data | O que mudou | Dados | Token F1 val | Kaggle | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| EXP-000 | | Baseline sem treino | — | | | |
+| EXP-000 | 2026-12-16 | Baseline sem treino, prompt "curto" | — | — | 0,17510 | concluído |
