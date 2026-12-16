@@ -10,7 +10,7 @@ Status: `feito` · `agora` · `a fazer` · `bloqueado`. Atualize ao iniciar e ao
 | 1. Começar | MVP 1: repositório e docs | Kit de docs no repo, `CLAUDE.md` ativo | Árvore do repo + `docs/` | feito |
 | 1. Começar | **MVP 1.5: VM validada** | Relatório responde as 4 perguntas com evidência; ADR-0002 aceito | Semáforo + curva de memória; `relatorio.md` | feito (ADR-0002 aceito em 16/12) |
 | 1. Começar | MVP 2: baseline + métrica | Submissão sem treino no Kaggle com nota pública registrada; `token_f1` com um teste por regra descrita pelo Kaggle (sem gabarito local, a comparação local × Kaggle fica para o MVP 4) | Tabela baseline (prompt × nota pública); `submissoes.md` | feito (0,17510 público; OK do Felipe em 16/12) |
-| 1. Começar | MVP 3: extração v0 | 100% dos documentos em `docs.jsonl`, com taxa de falha registrada | Estatísticas por fonte; `02-dados.md` | a fazer |
+| 1. Começar | MVP 3: extração v0 | 100% dos documentos em `docs.jsonl`, com taxa de falha registrada | Estatísticas por fonte; `02-dados.md` | agora |
 | 2. Melhorar | MVP 4: pares P&R v1 + validação | Pares de treino e validação separados por documento, com estatísticas | Histograma do tamanho das respostas; `qa_*.jsonl` | a fazer |
 | 2. Melhorar | MVP 5: primeiro LoRA bf16 (ADR-0002) | Token F1 na validação acima do baseline | Curva de loss + tabela comparativa; `EXP-001` | a fazer |
 | 2. Melhorar | MVP 6: iteração por erros | Ganho registrado sobre o MVP 5 | Tabela de erros por tipo; `EXP-00N` | a fazer |
@@ -39,3 +39,15 @@ Status: `feito` · `agora` · `a fazer` · `bloqueado`. Atualize ao iniciar e ao
 | D. Baselines na VM | orquestrador (Chrome) | 2 CSVs (prompt simples e "responda curto") gerados na VM e validados, tempo por pergunta medido | feito (16/12 21:53): simples 40/40, 47,1 tokens, 8 cortadas em 64, 2,31 s/pergunta; curto 40/40, 32,4 tokens, 0 cortadas, 1,64 s/pergunta; carga 7 s; os 2 CSVs válidos; `submissions/baseline_curto.csv` trazido (sha confere) |
 | E. Submissão | orquestrador com o "sim" do Felipe | Nota pública em `submissoes.md` e em `docs/03-avaliacao.md` | feito: `baseline_curto.csv` enviado pelo Felipe, **0,17510** público (3º de 4); registrado em `submissoes.md`, `03-avaliacao.md` e EXP-000 |
 | F. Fechar MVP 1.5 | orquestrador | ADR-0002 e `docs/04-treino.md` com o veredito da VM (carga por pread) | feito (ADR-0002 aceito) |
+
+## Plano menor: MVP 3 (extração v0)
+
+Fonte: aba Data do Kaggle, 1002 arquivos, 313,61 MB, pastas `aneel/` e `cemig/`, tipos json, pdf, docx e mais 3 (visto em 16/12). A extração roda no Mac; os documentos brutos não vão para o git nem para a VM.
+
+| Etapa | Quem | Pronto quando | Status |
+| --- | --- | --- | --- |
+| A. Baixar os documentos | Felipe (login no Kaggle) + orquestrador (Chrome) | Os 1002 arquivos em `data/raw/aneel/` e `data/raw/cemig/`, com contagem e tamanho conferidos contra a página | bloqueado: precisa de login no Kaggle no Chrome do Mac e do OK para baixar 313 MB |
+| B. Inventário | orquestrador | Tabela por fonte × formato (quantidade, MB, páginas); amostra de 3 arquivos de cada formato aberta; escolha do extrator por formato (ADR-0003 se houver alternativa real) | a fazer |
+| C. Extração | orquestrador | `src/data/extract.py` + `configs/data.yaml`, `--limit`, um extrator por formato, cabeçalho/rodapé removidos, falhas registradas sem parar; `data/interim/docs.jsonl` (id, fonte, título, texto) | a fazer |
+| D. Conferência | orquestrador + revisor | 100% dos arquivos com registro ou falha explicada; estatísticas por fonte; 5 documentos comparados com o original; `02-dados.md` atualizado; revisor com 0 bloqueantes | a fazer |
+| E. Fechar | orquestrador | Tabela de estatísticas + taxa de falha; commit; OK do Felipe | a fazer |
