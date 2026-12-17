@@ -4,19 +4,60 @@
 
 | Fonte | Origem | Formato | Licença / permissão | Uso |
 | --- | --- | --- | --- | --- |
-| Documentos ANEEL | Organização | PDF / original | Regras da competição | Treino |
-| Documentos CEMIG | Organização | PDF / original | Regras da competição | Treino |
+| Documentos ANEEL | Kaggle, aba Data da competição (zip baixado em 16/12, sha256 `a743aa61…`) | JSON + anexos PDF/DOCX | "Subject to Competition Rules" (página do Kaggle) | Treino |
+| Documentos CEMIG | idem | PDF + extração `.md` | idem | Treino |
 | `test.csv` | Organização | CSV | Regras da competição | Só inferência. Nunca rotular. |
 | <externo> | <url> | | <licença> | |
 
 Nenhum dado externo entra no treino sem licença preenchida aqui. **Jusbrasil é proibido.**
 
+## Inventário v0
+
+Em `data/raw/`, extraído do zip com `zipfile`. As pastas vêm aninhadas assim do próprio zip: `aneel/aneel/aneel/aneel_regulatorio/{documentos,arquivos}/<tipo>/<ano>/` e `cemig/cemig/cemig/cemig/<área>/<tipo>/`.
+
+| Fonte | Formato | Arquivos | MB | Páginas | Observação |
+| --- | --- | --- | --- | --- | --- |
+| ANEEL | json | 425 | 3,9 | — | ato com texto em `corpo` (Markdown, mediana de 1.819 caracteres, mínimo de 509) e metadados |
+| ANEEL | pdf | 210 | 29,3 | 1.290 | anexos dos atos ("Voto", notas técnicas); todos com texto |
+| ANEEL | docx | 164 | 13,7 | — | anexos ("Resumo" em sua maioria); todos legíveis |
+| ANEEL | doc | 1 | 0,02 | — | é docx com a extensão errada |
+| CEMIG | pdf | 100 | 255,4 | 4.426 | normas e especificações técnicas; 10 escaneados (sem camada de texto) |
+| CEMIG | md | 100 | 11,2 | — | extrações prontas dos PDFs (99 casam pelo nome), com tabelas em HTML; cobrem os escaneados |
+
+- Os 375 anexos da ANEEL são todos citados em `arquivos` de algum JSON. Nenhum órfão, nenhum faltando.
+- Páginas de PDF: mínimo 1, mediana 5, máximo 265 (ND 5.5).
+- Os temas do `test.csv` (só contagem, sem responder nada), em 40 perguntas: 15 citam norma técnica ou ND, 20 citam ANEEL, 6 citam CEMIG e 6 citam resolução.
+
 ## Extração
 
-- Ferramenta: <PyMuPDF / Docling / outra>
-- Tabelas: <como tratar>
-- Cabeçalhos, rodapés, numeração de página: removidos em `src/data/extract.py`.
-- Problemas conhecidos: <listar aqui>
+- Ferramenta: uma por formato, ver [ADR-0003](decisoes/0003-extratores-por-formato.md) (aceito): `corpo` dos JSON; `word/document.xml` lido com a stdlib (inclui caixas de texto); `pypdf`; `.md` da CEMIG convertido de HTML para texto.
+- Como rodar: `uv pip install --python .venv/bin/python -r requirements-data.txt`, depois `python -m src.data.extract --config configs/data.yaml [--limit N]`. O `--limit` vale por fonte × formato e grava em `*_limit{N}.jsonl`, sem sobrescrever a extração completa.
+- Saída: `data/interim/docs.jsonl`, com `id`, `fonte`, `formato`, `tipo`, `titulo`, `texto`, `origem`, `ato` (o ato pai, nos anexos), `meta` e `n_chars`.
+  - O ID do anexo leva a extensão (`aneel:533433:anexo-x.pdf`).
+  - Os `.md` da CEMIG herdam `tipo` (normas ou especificações técnicas) e `meta.area` da pasta do PDF de mesmo nome.
+  - As falhas vão para `docs_falhas.jsonl` e as contagens para `docs_stats.json`. O campo `sem_documento` lista o que não virou nem documento nem falha (`pdf_coberto_por_md: 99`). O campo `avisos` lista o que virou documento mas merece conferência (anexo sem ato, item inválido em `arquivos`); hoje está vazio.
+  - Um ID repetido vira falha; fica o primeiro.
+- Tabelas: uma linha por linha da tabela, células separadas por ` | `.
+  - A célula mesclada sai uma vez, pela estrutura (colspan/gridSpan).
+  - A continuação de mesclagem vertical e as células vazias do meio saem vazias (`A | | 10`); só as vazias do fim da linha saem.
+  - Valores iguais vizinhos (`0,00 | 0,00`) ficam.
+  - No HTML do OCR: um `<` que não abre tag é texto (`600<E<=15000`), e um `<!--` sem `-->` também; `<tr>`/`<td>` sem fechar não perdem célula; tabela dentro de célula vira texto da célula (linhas separadas por ` ; `).
+  - Só corridas de 20 ou mais células vazias encolhem (`md.max_vazias_seguidas`); corridas curtas são colunas e ficam.
+  - Célula com mais de 5.000 caracteres (`md.max_celula`) **e** sinal de tag truncada (começa com `</` ou contém `\n\n#`) engoliu o resto do documento: vira parágrafos.
+- Cabeçalho e rodapé dos PDFs: sai a linha curta (≤ 120 caracteres) que está nas 3 primeiras ou nas 3 últimas linhas da página e se repete em ≥ 50% das páginas (números trocados por `#` para comparar). Nos `.md` da CEMIG, que não têm páginas: primeiro sai o lixo do OCR: bloco `$$…$$` com o mesmo texto repetido 10 vezes ou mais (`$$ E = mc^2 $$`); linha que é só fórmula cuja forma, com números → `#`, se repete 10 vezes ou mais (`$3\sqrt{2}$`, `$4\sqrt{5}$`…); linha sem letra nem dígito; corridas de traços (`— — —…` → `———`); palavra repetida 8 vezes ou mais seguidas (`MÁS MÁS MÁS…` → três). Cálculos reais (`$$ Demanda = 5,97 × 0,64 = 3,82 kVA $$`, 55 no corpus) ficam; depois sai a linha curta idêntica que se repete 4 vezes ou mais, mas nunca linha de tabela.
+- Limpeza: ligaduras (ﬁ → fi); links Markdown viram só o texto (3.351 no `corpo` da ANEEL); `u/lidade` → `utilidade` nos PDFs do SEI, que trocam a ligadura "ti" por "/" (cerca de 260 trocas, só em PDF; só troca se a palavra existir no corpus, então `e/ou` e `SCE/ANEEL` ficam).
+- Arquivo de terceiros tem teto, vindo de `limites` no YAML: PDF com até 200 MB e 2.000 páginas, `document.xml` com até 64 MB, `.md` e `.json` com até 20 MB. Acima disso, o arquivo vira falha. Zip ou JSON corrompido também vira falha, sem derrubar a extração. JSON com UTF-8 inválido vira falha (o `.md` do OCR tolera e vira `�`). Se um `.md` da CEMIG falhar, entra o PDF de mesmo nome; a falha do `.md` fica marcada `substituido_por`.
+- O formato vem do conteúdo, não da extensão: o `.doc` da ANEEL é um modelo do Word (`.dotx`) e o "Formulário APR Web.pdf" da CEMIG é uma planilha xlsx.
+- Problemas conhecidos (v0):
+  - "Formulário APR Web" (xlsx): única falha, por formato não suportado; é um formulário em branco.
+  - `.md` da CEMIG: erros de OCR ("FISSORAS", "CEMIC") e tabelas de revisão/aprovação no topo. `AD_ES 28a` é só lixo de OCR ("1 | 90±1" repetido).
+  - PDFs da ANEEL: palavras partidas pelo layout ("d o DESPACHO") e quebras de linha no meio da frase.
+  - Uma linha do corpo que, nas bordas de todas as páginas, difira só no número sai junto com o cabeçalho.
+  - PDFs curtos (< 4 repetições no `.md`): sobram cabeçalho e rodapé de página ("1 02.111-ED/ES-RT-117 / CEMIG").
+  - Os `.md` não trazem o texto dos rótulos de desenho (F-20, A-2b); as notas e as listas de material vêm.
+  - Sobra lixo de OCR que se repete menos de 10 vezes num documento: 55 `\sqrt` e 26 `mc^2` no corpus todo, contra 7.327 e milhares antes da limpeza. Baixar o limiar tira cálculos de verdade.
+  - Linhas longas: tabelas aninhadas viram uma linha só e os despachos da ANEEL têm parágrafos de até 8 mil caracteres. O chunking vai ter de quebrar linhas longas.
+  - Não há timeout por arquivo: um PDF hostil ainda pode travar o `pypdf` (os arquivos vêm do Kaggle da organização).
 
 ## Chunking
 
@@ -45,4 +86,4 @@ Atualizar a cada versão dos dados.
 
 | Versão | Docs | Chunks | Pares treino | Pares val | Tamanho médio da resposta (tokens) |
 | --- | --- | --- | --- | --- | --- |
-| v0 | | | | | |
+| v0 (extração, 16/12) | 900 (aneel 425 atos + 375 anexos; cemig 100), 11,6 M caracteres; 1 falha em 901 lidos (0,1%); 99 PDFs da CEMIG cobertos pelo `.md` | | | | |

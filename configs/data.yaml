@@ -1,0 +1,49 @@
+# Extração v0 (MVP 3, ADR-0003). Uso:
+#   python -m src.data.extract --config configs/data.yaml --limit 3
+seed: 42                     # a extração não sorteia nada (ordem por caminho); fica para as etapas seguintes
+
+raw_dir: data/raw            # somente leitura; lido recursivamente
+fontes: [aneel, cemig]       # subpastas de raw_dir
+ignorar: [.gitkeep, .DS_Store]
+out: data/interim/docs.jsonl # um documento por linha
+falhas: data/interim/docs_falhas.jsonl
+stats: data/interim/docs_stats.json
+
+min_chars_doc: 50            # abaixo disso o documento vira falha ("sem_texto")
+
+# Tetos para arquivo de terceiros (o maior de cada tipo no corpus, 16/12: PDF 21 MB e 265 páginas,
+# document.xml 22 MB, .md 0,9 MB, .json 61 kB). Acima disso o arquivo vira falha.
+limites:
+  max_bytes_pdf: 200000000
+  max_paginas_pdf: 2000
+  max_xml_docx: 64000000
+  max_bytes_texto: 20000000  # .md e .json
+
+limpeza:
+  normalizar: true           # ligaduras (ﬁ → fi) e links Markdown ([957](https://…) → 957)
+  corrigir_barra_ti: true    # PDFs do SEI: u/lidade → utilidade, se "utilidade" existir no corpus
+  barra_ti_formatos: [pdf]
+  nao_ti: [e, ou, km, kv, kw, kva, mw, mva, m, s, h, a]   # lados de "x/y" que nunca viram "xtiy"
+
+pdf:
+  # Cabeçalho/rodapé: linha curta que se repete em pelo menos esta fração das páginas
+  # (números trocados por # antes de comparar, para pegar "Página 3 de 10").
+  repetida_frac: 0.5
+  repetida_min_paginas: 3
+  repetida_max_chars: 120
+  repetida_bordas: 3         # só olha as 3 primeiras e as 3 últimas linhas de cada página
+
+md:
+  # Lixo do OCR, se repetido pelo menos formula_min_vezes no documento: bloco $$…$$ com o MESMO texto
+  # ($$ E = mc^2 $$) e linha que é só fórmula com a mesma forma, números → # ($3\sqrt{2}$, $4\sqrt{5}$…).
+  # Cálculos de demanda ($$ Demanda = 5,97 × 0,64 = 3,82 kVA $$) têm números diferentes e ficam.
+  # Também sai linha sem letra nem dígito (caixas │ │, ---).
+  remover_lixo_ocr: true
+  formula_min_vezes: 10
+  # Os .md da CEMIG não têm quebra de página: remove linha curta idêntica que aparece pelo menos N vezes
+  # (ex.: "Classificação: Público" em todo topo de página). Linha de tabela nunca sai.
+  repetida_min_vezes: 4
+  repetida_max_chars: 80
+  separador_celula: " | "
+  max_celula: 5000           # célula maior que isso E com sinal de tag truncada (</ ou \n\n#) vira parágrafos
+  max_vazias_seguidas: 20    # corrida de células vazias maior que isso encolhe (corridas curtas são colunas)

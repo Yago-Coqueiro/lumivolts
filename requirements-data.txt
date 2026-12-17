@@ -1,0 +1,3 @@
+# Extração (MVP 3, ADR-0003; docx é lido com a stdlib). Instalar: uv pip install --python .venv/bin/python -r requirements-data.txt
+pypdf==7.4.0
+pyyaml==6.0.5
