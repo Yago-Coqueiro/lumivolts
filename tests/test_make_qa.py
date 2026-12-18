@@ -1,0 +1,231 @@
+"""Testes da geração de pares sem GPU: seleção do piloto, prompt, leitura do JSON e filtros (MVP 4, Etapa C)."""
+
+import copy
+import json
+from pathlib import Path
+
+import pytest
+
+yaml = pytest.importorskip("yaml")
+from src.data import make_qa as mq
+
+CFG = yaml.safe_load(
+    (Path(__file__).parents[1] / "configs/qa.yaml").read_text(encoding="utf-8")
+)
+F = CFG["filtros"]
+CHUNK = {
+    "id": "aneel:3673#0",
+    "doc_id": "aneel:3673",
+    "fonte": "aneel",
+    "formato": "json",
+    "titulo": "Despacho nº 3673, 21/09/2026",
+    "secao": None,
+    "texto": "As tarifas do Plano Pré-Pago têm vigência de 1º de outubro de 2026 a 30 de junho de 2027, "
+    "na área da Energisa Paraíba (EPB). TUSD de R$ 460,32/MWh.",
+}
+BOM = {
+    "pergunta": "Segundo o Despacho nº 3.673/2026 da ANEEL, qual a TUSD do Plano Pré-Pago da EPB?",
+    "resposta": "R$ 460,32/MWh",
+    "evidencia": "TUSD de R$ 460,32/MWh.",
+}
+
+
+def _par(**mudar):
+    return {**BOM, **mudar}
+
+
+def test_par_bom_passa():
+    assert mq.motivo_rejeicao(BOM, CHUNK, F) is None
+
+
+@pytest.mark.parametrize(
+    ("mudar", "motivo"),
+    [
+        ({"resposta": ""}, "campo_vazio"),
+        ({"resposta": "a " * 25}, "resposta_longa"),
+        (
+            {
+                "pergunta": "Qual a TUSD do Plano Pré-Pago neste documento, Despacho 3673?"
+            },
+            "pergunta_depende_do_trecho",
+        ),
+        (
+            {"pergunta": "Qual a TUSD do Plano Pré-Pago da EPB?"},
+            "pergunta_sem_documento",
+        ),
+        ({"resposta": "R$ 512,90/MWh"}, "resposta_fora_do_trecho"),
+        (
+            {"evidencia": "A tarifa foi reajustada em 12% pela distribuidora."},
+            "evidencia_fora_do_trecho",
+        ),
+        (
+            {"pergunta": "O Despacho 3673 fixa a TUSD de R$ 460,32/MWh?"},
+            "resposta_repete_pergunta",
+        ),
+    ],
+)
+def test_cada_filtro_rejeita_com_seu_motivo(mudar, motivo):
+    assert mq.motivo_rejeicao(_par(**mudar), CHUNK, F) == motivo
+
+
+def test_id_do_documento_casa_com_milhar_e_versao():
+    assert mq.contem_sequencia(
+        mq.id_do_documento("Despacho nº 3673, 21/09/2026"),
+        mq.tokens("Despacho 3.673/2026"),
+    )
+    assert mq.contem_sequencia(
+        mq.id_do_documento("ND 5.1 – Fornecimento"), mq.tokens("Segundo a ND 5.1, qual")
+    )
+    assert not mq.contem_sequencia(
+        mq.id_do_documento("ND 5.1 – Fornecimento"), mq.tokens("Segundo a ND 5.12")
+    )
+
+
+@pytest.mark.parametrize(
+    "titulo",
+    ["AD_ES 3003b –", "TD_AT 9A – Alicate volt-amperímetro digital – Categoria IV"],
+)
+def test_codigo_com_letra_casa_com_o_prefixo(titulo):
+    # o tokenizador mantém "3003b" inteiro; o ID precisa levar a letra junto
+    ref = mq.referencia(titulo, CFG["referencia"])
+    assert mq.contem_sequencia(
+        mq.id_do_documento(titulo),
+        mq.tokens(mq.prefixar("qual é o prazo?", ref, "Segundo")),
+    )
+
+
+def test_ler_pares_tolera_cerca_e_rejeita_lixo():
+    assert mq.ler_pares('```json\n[{"pergunta": "a", "resposta": "b"}, 3]\n```') == [
+        {"pergunta": "a", "resposta": "b"}
+    ]
+    assert mq.ler_pares("[]") == []
+    assert (
+        mq.ler_pares("não sei") is None and mq.ler_pares('[{"pergunta": "a",') is None
+    )
+
+
+def test_filtrar_conta_motivos_duplicadas_e_json_invalido():
+    brutos = [
+        {
+            "chunk_id": CHUNK["id"],
+            "gerador": "lumi",
+            "saida": json.dumps([BOM, BOM, _par(resposta="")]),
+        },
+        {"chunk_id": CHUNK["id"], "gerador": "lumi", "saida": "desculpe"},
+    ]
+    aprovados, st = mq.filtrar(brutos, {CHUNK["id"]: CHUNK}, CFG)
+    assert (
+        len(aprovados) == 1
+        and aprovados[0]["doc_id"] == "aneel:3673"
+        and aprovados[0]["resposta"] == "R$ 460,32/MWh"
+    )
+    assert st["json_invalido"] == 1 and st["pares_brutos"] == 3
+    assert st["rejeitados_por_motivo"] == {"duplicada": 1, "campo_vazio": 1}
+
+
+def test_prompt_preenche_campos_e_mantem_chaves_do_json():
+    user = mq.mensagens(CHUNK, CFG)[1]["content"]
+    assert (
+        "Documento: Despacho nº 3673, 21/09/2026" in user
+        and "Seção: —" in user
+        and CHUNK["texto"] in user
+        and 'Comece toda pergunta com "Segundo o Despacho nº 3673/2026, "' in user
+    )
+    assert (
+        '[{"pergunta": "...", "resposta": "...", "evidencia": "..."}]' in user
+        and "até 3 perguntas" in user
+    )
+
+
+def test_piloto_estratificado_um_por_documento_e_sem_assinatura():
+    chunks = []
+    for g, (fonte, fmt) in enumerate(
+        [("aneel", "json"), ("aneel", "pdf"), ("aneel", "docx"), ("cemig", "md")]
+    ):
+        for d in range(30):
+            for k in range(2):
+                texto = (
+                    "Texto útil. " * 50
+                    if d % 5
+                    else "Documento assinado eletronicamente por Fulano. " * 20
+                )
+                chunks.append(
+                    {
+                        "id": f"{g}:{d}#{k}",
+                        "doc_id": f"{g}:{d}",
+                        "fonte": fonte,
+                        "formato": fmt,
+                        "texto": texto,
+                        "n_chars": len(texto),
+                    }
+                )
+    cfg = copy.deepcopy(CFG)
+    sel = mq.selecionar_piloto(chunks, cfg)
+    assert len(sel) == 50 and len({c["doc_id"] for c in sel}) == 50
+    assert not any("assinado" in c["texto"] for c in sel)
+    assert sel == mq.selecionar_piloto(chunks, cfg)  # seed fixa
+
+
+@pytest.mark.parametrize(
+    ("titulo", "ref"),
+    [
+        ("Despacho nº 3673, 21/09/2026 · Voto", "o Despacho nº 3673/2026"),
+        ("Portaria SNTEP nº 3235, 21/09/2026", "a Portaria SNTEP nº 3235/2026"),
+        ("_ ND.5.2 – Fornecimento de energia elétrica", "a ND.5.2"),
+        ("AD_ES 41 –", "o documento AD_ES 41"),
+        (
+            "Manual do usuário – Sistema APR Web",
+            "o Manual do usuário – Sistema APR Web",
+        ),
+        ("", "o documento"),
+    ],
+)
+def test_referencia_do_documento(titulo, ref):
+    assert mq.referencia(titulo, CFG["referencia"]) == ref
+
+
+def test_prefixar_poe_documento_e_preserva_sigla():
+    assert (
+        mq.prefixar("Qual é o prazo?", "a ND 2.1", "Segundo")
+        == "Segundo a ND 2.1, qual é o prazo?"
+    )
+    assert mq.prefixar("ANEEL fixou o quê?", "a ND 2.1", "Segundo").endswith(
+        ", ANEEL fixou o quê?"
+    )
+
+
+def test_filtrar_prefixa_pergunta_sem_documento():
+    sem_doc = _par(pergunta="Qual a TUSD do Plano Pré-Pago da EPB?")
+    brutos = [
+        {"chunk_id": CHUNK["id"], "gerador": "qwen3-8b", "saida": json.dumps([sem_doc])}
+    ]
+    aprovados, st = mq.filtrar(brutos, {CHUNK["id"]: CHUNK}, CFG)
+    assert st["prefixadas"] == 1 and len(aprovados) == 1
+    assert (
+        aprovados[0]["pergunta"]
+        == "Segundo o Despacho nº 3673/2026, qual a TUSD do Plano Pré-Pago da EPB?"
+    )
+    sem_prefixo = copy.deepcopy(CFG)
+    sem_prefixo["filtros"]["prefixar_sem_documento"] = False
+    _, st2 = mq.filtrar(brutos, {CHUNK["id"]: CHUNK}, sem_prefixo)
+    assert st2["rejeitados_por_motivo"] == {"pergunta_sem_documento": 1}
+
+
+def test_documento_sem_numero_casa_pelo_nome():
+    titulo = "Manual do usuário – Sistema APR Web"
+    assert mq.contem_sequencia(
+        mq.id_do_documento(titulo),
+        mq.tokens("Segundo o Manual do usuário – Sistema APR Web, quem aprova a APR?"),
+    )
+
+
+def test_filtrar_recupera_objetos_de_lista_quebrada():
+    quebrada = (
+        json.dumps(BOM, ensure_ascii=False) + "  \n[" + '{"pergunta": "sem fecho"'
+    )
+    brutos = [{"chunk_id": CHUNK["id"], "gerador": "lumi", "saida": "[" + quebrada}]
+    assert mq.ler_pares(brutos[0]["saida"]) is None
+    aprovados, st = mq.filtrar(brutos, {CHUNK["id"]: CHUNK}, CFG)
+    assert (
+        st["json_recuperado"] == 1 and st["json_invalido"] == 0 and len(aprovados) == 1
+    )

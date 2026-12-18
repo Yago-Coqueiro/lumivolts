@@ -1,0 +1,434 @@
+"""Pares P&R a partir dos chunks (MVP 4, ADR-0004): um LLM lê o trecho e escreve perguntas autocontidas.
+
+  python -m src.data.make_qa --config configs/qa.yaml piloto                  # escolhe os 50 chunks (sem GPU)
+  python -m src.data.make_qa --config configs/qa.yaml prompt --limit 1        # mostra o prompt (sem GPU)
+  python -m src.data.make_qa --config configs/qa.yaml gerar --gerador lumi --limit 2    # na VM
+  python -m src.data.make_qa --config configs/qa.yaml filtrar --gerador lumi            # sem GPU
+
+`gerar` grava uma linha por chunk em qa_raw_<gerador>.jsonl e retoma de onde parou. `filtrar` lê esse
+arquivo, aplica os filtros de configs/qa.yaml e grava qa_<gerador>.jsonl (aprovados) e as contagens.
+O modelo vem do cache do Hugging Face; nenhum token é lido.
+"""
+
+from __future__ import annotations
+
+import argparse
+import collections
+import json
+import logging
+import os
+import random
+import re
+import time
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from src.data.extract import gravar_atomico, gravar_jsonl
+from src.eval.token_f1 import normalize
+
+log = logging.getLogger("make_qa")
+
+MILHAR = re.compile(
+    r"(?<=\d)\.(?=\d{3}\b)"
+)  # "3.722" → "3722", para casar com o título
+ID_DOC = re.compile(
+    r"\d+(?:[.\-]\d+)*(?:[A-Za-z]\b)?"
+)  # "3003b", "9A": o tokenizador não separa a letra
+ATO = re.compile(
+    r"^(.*?nº\s*\d+),\s*\d{1,2}/\d{1,2}/(\d{4})$"
+)  # "Despacho nº 3673, 21/09/2026"
+
+
+# ---------- seleção e prompt ----------
+
+
+def ler_jsonl(caminho: Path) -> Iterator[dict]:
+    with caminho.open(encoding="utf-8") as f:
+        for linha in f:
+            if linha.strip():
+                yield json.loads(linha)
+
+
+def selecionar_piloto(chunks: list[dict], cfg: dict) -> list[dict]:
+    p = cfg["piloto"]
+    rng = random.Random(cfg["seed"])
+    escolhidos = []
+    for grupo, n in p["por_grupo"].items():
+        bons = [
+            c
+            for c in chunks
+            if f"{c['fonte']}/{c['formato']}" == grupo
+            and c["n_chars"] >= p["min_chars"]
+            and not any(s in c["texto"] for s in p["pular_se_contem"])
+        ]
+        if len(bons) < n:
+            raise ValueError(
+                f"{grupo}: só {len(bons)} chunks elegíveis, o piloto pede {n}"
+            )
+        # no máximo um chunk por documento, para o piloto ver documentos diferentes
+        rng.shuffle(bons)
+        vistos: set[str] = set()
+        for c in bons:
+            if c["doc_id"] not in vistos:
+                escolhidos.append(c)
+                vistos.add(c["doc_id"])
+            if len(vistos) == n:
+                break
+    return escolhidos
+
+
+def nome_do_documento(titulo: str | None) -> str:
+    """ "Despacho nº 3673, 21/09/2026 · Voto" → "Despacho nº 3673/2026"; "ND 2.1 – Instalações…" → "ND 2.1"."""
+    base = (titulo or "").split(" · ")[0].strip(" _–-")
+    cabeca = base.split(" – ")[0].strip(" _–-")
+    if re.search(r"\d", cabeca):
+        base = cabeca
+    return ATO.sub(r"\1/\2", base)
+
+
+def referencia(titulo: str | None, r: dict) -> str:
+    """Nome do documento com artigo, para abrir a pergunta: "o Despacho nº 3673/2026", "a ND 2.1"."""
+    nome = nome_do_documento(titulo)
+    if not nome:
+        return r["padrao"]
+    primeira = re.split(r"[\s._]", nome, maxsplit=1)[0].lower()
+    if primeira in r["feminino"]:
+        return f"a {nome}"
+    if primeira in r["masculino"]:
+        return f"o {nome}"
+    return f"{r['padrao']} {nome}"
+
+
+def prefixar(pergunta: str, ref: str, prefixo: str) -> str:
+    """ "Qual é o prazo?" → "Segundo o Despacho nº 3673/2026, qual é o prazo?" (sigla inicial fica como está)."""
+    p = pergunta.strip()
+    if len(p) > 1 and p[1].islower():
+        p = p[0].lower() + p[1:]
+    return f"{prefixo} {ref}, {p}"
+
+
+def mensagens(chunk: dict, cfg: dict) -> list[dict[str, str]]:
+    campos = {
+        "titulo": chunk.get("titulo") or "",
+        "referencia": referencia(chunk.get("titulo"), cfg["referencia"]),
+        "secao": chunk.get("secao") or "—",
+        "texto": chunk["texto"],
+        "n": str(cfg["perguntas_por_chunk"]),
+    }
+    user = re.sub(
+        r"\{(titulo|referencia|secao|texto|n)\}",
+        lambda m: campos[m.group(1)],
+        cfg["prompt"]["user"],
+    )
+    return [
+        {"role": "system", "content": cfg["prompt"]["system"]},
+        {"role": "user", "content": user},
+    ]
+
+
+# ---------- leitura da saída e filtros ----------
+
+
+OBJETO = re.compile(r"\{[^{}]*\}")
+
+
+def ler_pares(saida: str) -> list[dict] | None:
+    """A lista JSON da saída do modelo (tolera texto e ``` em volta); None se não houver lista válida."""
+    ini, fim = saida.find("["), saida.rfind("]")
+    if ini < 0 or fim < ini:
+        return None
+    try:
+        dados = json.loads(saida[ini : fim + 1])
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(dados, list):
+        return None
+    return [d for d in dados if isinstance(d, dict)]
+
+
+def recuperar_pares(saida: str) -> list[dict]:
+    """Quando a lista não é JSON válido: cada objeto {...} que for JSON válido sozinho."""
+    pares = []
+    for m in OBJETO.finditer(saida):
+        try:
+            d = json.loads(m.group(0))
+        except json.JSONDecodeError:
+            continue
+        if isinstance(d, dict):
+            pares.append(d)
+    return pares
+
+
+def tokens(texto: str) -> list[str]:
+    return normalize(MILHAR.sub("", texto or ""))
+
+
+def recall(parte: str, todo: str) -> float:
+    p = collections.Counter(tokens(parte))
+    if not p:
+        return 0.0
+    return sum((p & collections.Counter(tokens(todo))).values()) / sum(p.values())
+
+
+def id_do_documento(titulo: str) -> list[str]:
+    """Tokens do número do documento; sem número no título, os tokens do nome inteiro."""
+    m = ID_DOC.search(MILHAR.sub("", titulo or ""))
+    return normalize(m.group(0)) if m else normalize(nome_do_documento(titulo))
+
+
+def contem_sequencia(seq: list[str], alvo: list[str]) -> bool:
+    n = len(seq)
+    return n > 0 and any(alvo[i : i + n] == seq for i in range(len(alvo) - n + 1))
+
+
+def motivo_rejeicao(par: dict, chunk: dict, f: dict) -> str | None:
+    """None se o par passa em todos os filtros; senão, o primeiro motivo."""
+    pergunta, resposta, evidencia = (
+        str(par.get(k) or "").strip() for k in ("pergunta", "resposta", "evidencia")
+    )
+    if not pergunta or not resposta:
+        return "campo_vazio"
+    if len(resposta.split()) > f["max_palavras_resposta"]:
+        return "resposta_longa"
+    pl = pergunta.lower()
+    if any(x in pl for x in f["proibidas_na_pergunta"]):
+        return "pergunta_depende_do_trecho"
+    if f["exigir_id_do_documento"] and not contem_sequencia(
+        id_do_documento(chunk.get("titulo")), tokens(pergunta)
+    ):
+        return "pergunta_sem_documento"
+    if recall(resposta, chunk["texto"]) < f["min_recall_resposta"]:
+        return "resposta_fora_do_trecho"
+    if not evidencia or recall(evidencia, chunk["texto"]) < f["min_recall_evidencia"]:
+        return "evidencia_fora_do_trecho"
+    if recall(resposta, pergunta) > f["max_resposta_na_pergunta"]:
+        return "resposta_repete_pergunta"
+    return None
+
+
+def filtrar(
+    brutos: list[dict], chunks: dict[str, dict], cfg: dict
+) -> tuple[list[dict], dict[str, Any]]:
+    aprovados, motivos, vistas = [], collections.Counter(), set()
+    n_pares = json_invalido = recuperados = prefixadas = 0
+    f, r = cfg["filtros"], cfg["referencia"]
+    for b in brutos:
+        pares = ler_pares(b["saida"])
+        if pares is None:
+            pares = recuperar_pares(b["saida"]) if f["recuperar_json"] else []
+            if not pares:
+                json_invalido += 1
+                continue
+            recuperados += 1
+        chunk = chunks[b["chunk_id"]]
+        for i, par in enumerate(pares):
+            n_pares += 1
+            pergunta = str(par.get("pergunta") or "").strip()
+            if (
+                f["prefixar_sem_documento"]
+                and pergunta
+                and not contem_sequencia(
+                    id_do_documento(chunk.get("titulo")), tokens(pergunta)
+                )
+            ):
+                par = {
+                    **par,
+                    "pergunta": prefixar(
+                        pergunta, referencia(chunk.get("titulo"), r), r["prefixo"]
+                    ),
+                }
+                prefixadas += 1
+            motivo = motivo_rejeicao(par, chunk, f)
+            chave = " ".join(tokens(str(par.get("pergunta"))))
+            if motivo is None and chave in vistas:
+                motivo = "duplicada"
+            if motivo:
+                motivos[motivo] += 1
+                continue
+            vistas.add(chave)
+            aprovados.append(
+                {
+                    "id": f"{b['chunk_id']}~{b['gerador']}~{i}",
+                    "chunk_id": b["chunk_id"],
+                    "doc_id": chunk["doc_id"],
+                    "fonte": chunk["fonte"],
+                    "gerador": b["gerador"],
+                    "pergunta": " ".join(str(par["pergunta"]).split()),
+                    "resposta": " ".join(str(par["resposta"]).split()),
+                    "evidencia": " ".join(str(par["evidencia"]).split()),
+                }
+            )
+    palavras = sorted(len(a["resposta"].split()) for a in aprovados)
+    stats = {
+        "chunks": len(brutos),
+        "json_invalido": json_invalido,
+        "json_recuperado": recuperados,
+        "pares_brutos": n_pares,
+        "aprovados": len(aprovados),
+        "taxa_aprovacao": round(len(aprovados) / n_pares, 3) if n_pares else 0.0,
+        "prefixadas": prefixadas,
+        "rejeitados_por_motivo": dict(motivos.most_common()),
+        "palavras_resposta_mediana": palavras[len(palavras) // 2] if palavras else 0,
+    }
+    return aprovados, stats
+
+
+# ---------- geração (VM) ----------
+
+
+def gerar(
+    cfg: dict, nome: str, chunks: list[dict], saida: Path, snapshot: str | None
+) -> None:
+    for k in ("HF_TOKEN", "HUGGING_FACE_HUB_TOKEN", "HUGGINGFACE_HUB_TOKEN"):
+        os.environ.pop(k, None)  # o modelo vem do cache; nenhum token chega ao processo
+    import torch
+    from huggingface_hub import snapshot_download
+
+    from src.infer.predict import gerar as gerar_um
+    from src.infer.predict import ids_de_parada
+    from src.model.load import carregar
+
+    g = cfg["geradores"][nome]
+    feitos = {r["chunk_id"] for r in ler_jsonl(saida)} if saida.exists() else set()
+    faltam = [c for c in chunks if c["id"] not in feitos]
+    log.info(
+        "%s: %d chunks, %d já feitos, %d faltam",
+        nome,
+        len(chunks),
+        len(feitos),
+        len(faltam),
+    )
+    if not faltam:
+        return
+    torch.manual_seed(cfg["seed"])
+    snap = (
+        Path(snapshot)
+        if snapshot
+        else Path(
+            snapshot_download(
+                g["model"],
+                revision=g["revision"],
+                token=False,
+                allow_patterns=[
+                    "*.json",
+                    "*.safetensors",
+                    "*.jinja",
+                    "tokenizer*",
+                    "*.txt",
+                ],
+            )
+        )
+    )
+    t0 = time.perf_counter()
+    model, tok, info = carregar(snap, device=cfg["device"], dtype=cfg["dtype"])
+    log.info(
+        "%s carregado em %.1f s (%s)",
+        nome,
+        time.perf_counter() - t0,
+        json.dumps(info, ensure_ascii=False)[:200],
+    )
+    stop = ids_de_parada(tok, g["stop_tokens"])
+    saida.parent.mkdir(parents=True, exist_ok=True)
+    with saida.open("a", encoding="utf-8") as fp:
+        for i, c in enumerate(faltam, 1):
+            t = time.perf_counter()
+            try:
+                txt, n, parou = gerar_um(
+                    model,
+                    tok,
+                    mensagens(c, cfg),
+                    cfg["max_new_tokens"],
+                    stop,
+                    cfg["device"],
+                )
+            except Exception as exc:  # noqa: BLE001 — um chunk ruim não derruba os outros
+                log.error("%s falhou: %s: %s", c["id"], type(exc).__name__, exc)
+                continue
+            r = {
+                "chunk_id": c["id"],
+                "gerador": nome,
+                "saida": txt,
+                "tokens": n,
+                "parou": parou,
+                "s": round(time.perf_counter() - t, 1),
+            }
+            fp.write(json.dumps(r, ensure_ascii=False) + "\n")
+            fp.flush()
+            log.info(
+                "%d/%d %s: %d tokens em %.1f s%s",
+                i,
+                len(faltam),
+                c["id"],
+                n,
+                r["s"],
+                "" if parou else " (cortado)",
+            )
+
+
+# ---------- CLI ----------
+
+
+def main(argv: list[str] | None = None) -> int:
+    logging.basicConfig(
+        level=logging.INFO,
+        format="[%(asctime)s] %(name)s: %(message)s",
+        datefmt="%H:%M:%S",
+    )
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    ap.add_argument("--config", required=True, type=Path)
+    ap.add_argument("etapa", choices=["piloto", "prompt", "gerar", "filtrar"])
+    ap.add_argument("--gerador", help="nome em configs/qa.yaml (geradores)")
+    ap.add_argument("--limit", type=int, help="só os N primeiros chunks do piloto")
+    ap.add_argument(
+        "--snapshot", help="pasta local do modelo (padrão: cache do Hugging Face)"
+    )
+    a = ap.parse_args(argv)
+    cfg = yaml.safe_load(a.config.read_text(encoding="utf-8"))
+    piloto = Path(cfg["piloto_chunks"])
+
+    if a.etapa == "piloto":
+        escolhidos = selecionar_piloto(list(ler_jsonl(Path(cfg["chunks"]))), cfg)
+        gravar_jsonl(piloto, escolhidos)
+        log.info(
+            "%d chunks do piloto → %s: %s",
+            len(escolhidos),
+            piloto,
+            dict(
+                collections.Counter(f"{c['fonte']}/{c['formato']}" for c in escolhidos)
+            ),
+        )
+        return 0
+
+    chunks = list(ler_jsonl(piloto))[: a.limit] if a.limit else list(ler_jsonl(piloto))
+    if a.etapa == "prompt":
+        for c in chunks:
+            for m in mensagens(c, cfg):
+                print(f"--- {m['role']} ---\n{m['content']}")
+        return 0
+    if a.gerador not in cfg["geradores"]:
+        ap.error(f"--gerador precisa ser um de: {', '.join(cfg['geradores'])}")
+    sufixo = f"_limit{a.limit}" if a.limit else ""
+    raw = Path(cfg["saida_dir"]) / f"qa_raw_{a.gerador}{sufixo}.jsonl"
+    if a.etapa == "gerar":
+        gerar(cfg, a.gerador, chunks, raw, a.snapshot)
+        return 0
+    por_id = {c["id"]: c for c in chunks}
+    brutos = [b for b in ler_jsonl(raw) if b["chunk_id"] in por_id]
+    aprovados, stats = filtrar(brutos, por_id, cfg)
+    base = Path(cfg["saida_dir"]) / f"qa_{a.gerador}{sufixo}"
+    gravar_jsonl(base.with_suffix(".jsonl"), aprovados)
+    gravar_atomico(
+        base.with_name(base.name + "_stats.json"),
+        json.dumps(stats, ensure_ascii=False, indent=2) + "\n",
+    )
+    log.info("%s: %s", a.gerador, json.dumps(stats, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

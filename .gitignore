@@ -26,6 +26,7 @@ __pycache__/
 reports/
 vm_kit.zip
 infer_kit.zip
+qa_kit.zip
 relatorio_vm.zip
 scripts/vm/env.sh
 

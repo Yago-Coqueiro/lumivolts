@@ -47,3 +47,12 @@ md:
   separador_celula: " | "
   max_celula: 5000           # célula maior que isso E com sinal de tag truncada (</ ou \n\n#) vira parágrafos
   max_vazias_seguidas: 20    # corrida de células vazias maior que isso encolhe (corridas curtas são colunas)
+
+chunk:
+  # MVP 4, Etapa B: docs.jsonl → chunks.jsonl, a entrada do gerador de pares (ADR-0004).
+  entrada: data/interim/docs.jsonl
+  out: data/interim/chunks.jsonl
+  stats: data/interim/chunks_stats.json
+  max_chars: 2000            # ~500 tokens: cabe com folga no prompt do gerador e dá 2 a 4 perguntas
+  min_chars: 200             # resto menor que isso junta no chunk anterior (pode passar do max em até isso)
+  corte_preferido: 0.5       # já com essa fração do max, corta antes de um título ou "Art. N"

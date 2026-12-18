@@ -7,6 +7,8 @@
 | Documentos ANEEL | Kaggle, aba Data da competição (zip baixado em 16/12, sha256 `a743aa61…`) | JSON + anexos PDF/DOCX | "Subject to Competition Rules" (página do Kaggle) | Treino |
 | Documentos CEMIG | idem | PDF + extração `.md` | idem | Treino |
 | `test.csv` | Organização | CSV | Regras da competição | Só inferência. Nunca rotular. |
+| Gerador de pares: Qwen3-8B (piloto, ADR-0004) | https://huggingface.co/Qwen/Qwen3-8B | pesos | Apache-2.0 | Só gera pares de treino a partir dos nossos chunks; nunca responde o `test.csv` |
+| Gerador de pares: Lumi-4B (piloto, ADR-0004) | https://huggingface.co/ceia-br/lumi-4b | pesos | a do modelo base | idem |
 | <externo> | <url> | | <licença> | |
 
 Nenhum dado externo entra no treino sem licença preenchida aqui. **Jusbrasil é proibido.**
@@ -61,8 +63,13 @@ Em `data/raw/`, extraído do zip com `zipfile`. As pastas vêm aninhadas assim d
 
 ## Chunking
 
-- Tamanho: <N tokens>, sobreposição: <M tokens>
-- Quebra preferencial em artigos, parágrafos e seções.
+- Como rodar: `python -m src.data.chunk --config configs/data.yaml [--limit N]` (N documentos por fonte × formato). Saída: `data/interim/chunks.jsonl`, com `id` (`<doc_id>#<ordem>`), `doc_id`, `titulo`, `secao`, `texto` e `n_chars`; contagens em `chunks_stats.json`.
+- Tamanho: até 2.000 caracteres (~500 tokens), sem sobreposição. O chunk é a entrada do gerador de pares, não do treino.
+- Blocos são parágrafos. Parágrafo grande quebra por linha, depois por frase, depois por palavra; linha de tabela não é partida.
+- Já com metade do tamanho, o chunk fecha antes de um título Markdown, "Art. N", capítulo ou seção. `secao` guarda o último título visto, para a pergunta poder citar a seção.
+- Resto com menos de 200 caracteres junta no chunk anterior.
+- v1 (17/12): 7.710 chunks de 900 documentos, 0 acima do limite, 0 documento com texto perdido (conferido juntando os chunks de volta); 5.146 com seção. Mediana de 1.362 (atos) a 1.693 (anexos PDF) caracteres.
+- Problemas conhecidos: chunks de assinatura do SEI ("Documento assinado eletronicamente…", 200 chunks citam isso) não dão boas perguntas; o filtro fica para o gerador (Etapa C). A continuação de uma tabela longa perde o cabeçalho.
 
 ## Geração de pares P&R
 
@@ -70,8 +77,8 @@ Esse é o ponto que mais pesa na nota.
 
 - **Estilo da resposta:** curta e factual, no mesmo jeito das respostas do gabarito (número, nome, data, trecho curto). Evitar frases de abertura como "De acordo com o documento...".
 - **Tipos de pergunta a cobrir:** <definições, valores e prazos, quem é responsável, número de resolução, ...>
-- **Gerador:** <regras / LLM: nome e licença dos termos de uso>
-- **Filtros de qualidade:** resposta precisa aparecer ou ser derivável do trecho; sem duplicatas; sem respostas longas demais (> <N> tokens).
+- **Gerador:** piloto com Qwen3-8B (Apache-2.0) e Lumi-4B nos mesmos 50 chunks ([ADR-0004](decisoes/0004-gerador-de-pares.md)). Código: `src/data/make_qa.py` + `configs/qa.yaml` (`piloto`, `prompt`, `gerar` na VM, `filtrar`).
+- **Filtros de qualidade** (`configs/qa.yaml`, `filtros`): resposta com até 20 palavras; pergunta cita o número do documento do título e não diz "neste documento"/"no trecho"; 80% dos tokens da resposta e 90% dos da evidência estão no chunk; resposta não repete a pergunta; sem pergunta duplicada. Cada rejeição sai com o motivo.
 - **Volume atual:** <N pares treino / M validação>
 
 ## Validação local
@@ -86,4 +93,4 @@ Atualizar a cada versão dos dados.
 
 | Versão | Docs | Chunks | Pares treino | Pares val | Tamanho médio da resposta (tokens) |
 | --- | --- | --- | --- | --- | --- |
-| v0 (extração, 16/12) | 900 (aneel 425 atos + 375 anexos; cemig 100), 11,6 M caracteres; 1 falha em 901 lidos (0,1%); 99 PDFs da CEMIG cobertos pelo `.md` | | | | |
+| v1 (extração 16/12 + chunking 17/12) | 900 (aneel 425 atos + 375 anexos; cemig 100), 11,6 M caracteres; 1 falha em 901 lidos (0,1%); 99 PDFs da CEMIG cobertos pelo `.md` | 7.710 | | | |

@@ -1,0 +1,66 @@
+# Geração de pares P&R (MVP 4, ADR-0004). Piloto: os mesmos chunks para cada gerador; fica o que tiver
+# mais pares corretos e úteis na conferência (≥ 85% para seguir).
+seed: 42
+chunks: data/interim/chunks.jsonl
+piloto_chunks: data/interim/qa_piloto_chunks.jsonl
+saida_dir: data/interim                 # qa_raw_<gerador>.jsonl, qa_<gerador>.jsonl, qa_<gerador>_stats.json
+
+piloto:
+  por_grupo: {aneel/json: 12, aneel/pdf: 12, aneel/docx: 8, cemig/md: 18}   # 50 chunks
+  min_chars: 400
+  # chunk que é só assinatura, cabeçalho ou destinatários não rende pergunta
+  pular_se_contem: ["Documento assinado eletronicamente", "A autenticidade deste documento pode ser conferida"]
+
+geradores:
+  lumi:
+    model: ceia-br/lumi-4b
+    revision: 27b30f40b930fd05cee5e1c1f8790f70fa5b816d   # a mesma de configs/infer.yaml
+    stop_tokens: ["<|im_end|>", "</s>", "<|im_start|>"]  # <|im_start|>: no piloto curto o Lumi pulou o <|im_end|> e abriu outro turno
+  qwen3-8b:
+    model: Qwen/Qwen3-8B                                   # Apache-2.0
+    revision: b968826d9c46dd6066d109eabc6255188de91218  # fixada após o download de 17/12
+    stop_tokens: ["<|im_end|>", "<|im_start|>"]
+device: cuda
+dtype: bfloat16
+max_new_tokens: 450                     # 3 pares em JSON cabem em ~300 tokens
+perguntas_por_chunk: 3
+
+prompt:
+  system: >-
+    Você cria dados de treino para um modelo que responde perguntas sobre documentos do setor elétrico
+    brasileiro (ANEEL e CEMIG). Responda só com JSON, sem comentários.
+  user: |-
+    Documento: {titulo}
+    Como citar o documento: {referencia}
+    Seção: {secao}
+    Trecho:
+    <<<
+    {texto}
+    >>>
+
+    Escreva até {n} perguntas que este trecho responde, cada uma com a resposta.
+    Regras:
+    - A pergunta precisa se entender sozinha, sem o trecho. Comece toda pergunta com "Segundo {referencia}, " e depois diga o assunto. Nunca escreva "neste documento" ou "no trecho".
+    - A resposta é curta e exata: o valor, o nome, a data, o número ou a expressão que está no trecho, com no máximo 15 palavras. Sem frase de abertura e sem repetir a pergunta.
+    - A resposta tem de estar escrita no trecho. Não invente e não use conhecimento de fora.
+    - "evidencia" é a frase do trecho, copiada sem mudar nada, que contém a resposta.
+    - Prefira fatos úteis: valores, prazos, percentuais, responsáveis, definições, números de atos, requisitos técnicos. Ignore assinaturas, cabeçalhos e listas de destinatários.
+    - Se o trecho não tiver nada que valha uma pergunta, devolva [].
+
+    Formato: [{"pergunta": "...", "resposta": "...", "evidencia": "..."}]
+
+filtros:
+  max_palavras_resposta: 20
+  min_recall_resposta: 0.8      # fração dos tokens da resposta que estão no chunk
+  min_recall_evidencia: 0.9     # idem para a evidência
+  max_resposta_na_pergunta: 0.7 # fração dos tokens da resposta que já estão na pergunta
+  proibidas_na_pergunta: ["neste documento", "deste documento", "no trecho", "neste trecho", "do trecho", "no texto acima"]
+  exigir_id_do_documento: true  # a pergunta cita o número do título ("3722", "5.1", "02.111")
+  recuperar_json: true          # lista inválida: aproveita cada objeto {...} válido sozinho (conta em json_recuperado)
+  prefixar_sem_documento: true  # pergunta sem o número do documento ganha "Segundo <referência>, " em vez de ser descartada
+
+referencia:                     # como a pergunta cita o documento (artigo pela primeira palavra do nome)
+  prefixo: "Segundo"
+  feminino: [portaria, resolução, nota, nd, norma, instrução]
+  masculino: [despacho, aviso, manual]
+  padrao: "o documento"

@@ -62,7 +62,7 @@ A organização roda os modelos finalistas na infraestrutura dela, com as 548 pe
 | Marco | Data |
 | --- | --- |
 | Início | 2026-12-03 (aprox.) |
-| Encerramento | <conferir no cronograma do Kaggle> |
+| Encerramento | ~2027-01-11 (a página dizia "25 days to go" em 17/12; conferir no cronograma do Kaggle) |
 | Entrega HF + GitHub | <a confirmar> |
 
 ## Perguntas em aberto

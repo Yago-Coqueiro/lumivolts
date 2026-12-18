@@ -1,0 +1,230 @@
+"""Chunking v1: data/interim/docs.jsonl → data/interim/chunks.jsonl (MVP 4, Etapa B).
+
+  python -m src.data.chunk --config configs/data.yaml --limit 5   # 5 documentos por fonte × formato
+  python -m src.data.chunk --config configs/data.yaml
+
+Cada chunk é a entrada do gerador de pares: um trecho de até `chunk.max_chars` caracteres, com o título do
+documento e a seção onde começa, para a pergunta gerada poder dizer de que documento fala.
+
+- Blocos: parágrafos (separados por linha em branco). Bloco maior que o máximo é quebrado por linha, depois
+  por frase e, em último caso, por palavra. Linha de tabela nunca é partida ao meio se couber inteira.
+- Os blocos são somados até o máximo. Já com `corte_preferido` do máximo, o chunk fecha antes de um título
+  Markdown ou de um "Art. N", para não começar artigo ou seção no fim de um chunk.
+- Resto menor que `min_chars` junta no chunk anterior.
+"""
+
+from __future__ import annotations
+
+import argparse
+import collections
+import json
+import logging
+import re
+import statistics
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from src.data.extract import aplicar_limite, gravar_atomico, gravar_jsonl
+
+log = logging.getLogger("chunk")
+
+TITULO = re.compile(
+    r"^(#{1,6} \S|Art\.\s*\d|CAP[IÍ]TULO\s|SE[CÇ][AÃ]O\s)", re.IGNORECASE
+)
+FRASE = re.compile(r"(?<=[.;:!?])\s+(?=[A-ZÀ-Ý0-9(])")
+
+
+def _quebrar(texto: str, maximo: int, sep: str) -> list[str]:
+    """Divide `texto` em pedaços de até `maximo`, juntando as partes de volta com `sep`."""
+    pedacos: list[str] = []
+    atual = ""
+    for parte in texto.split(sep) if sep else [texto]:
+        candidato = f"{atual}{sep}{parte}" if atual else parte
+        if len(candidato) <= maximo:
+            atual = candidato
+            continue
+        if atual:
+            pedacos.append(atual)
+        atual = parte
+    if atual:
+        pedacos.append(atual)
+    return pedacos
+
+
+def blocos(texto: str, maximo: int) -> list[str]:
+    """Parágrafos do texto, cada um com no máximo `maximo` caracteres."""
+    saida: list[str] = []
+    for par in re.split(r"\n\s*\n", texto):
+        par = par.strip()
+        if not par:
+            continue
+        if len(par) <= maximo:
+            saida.append(par)
+            continue
+        for linha in _quebrar(par, maximo, "\n"):
+            if len(linha) <= maximo:
+                saida.append(linha)
+                continue
+            for frase in _quebrar_frases(linha, maximo):
+                saida.extend(
+                    _quebrar(frase, maximo, " ") if len(frase) > maximo else [frase]
+                )
+    # uma palavra sozinha maior que o máximo (sem espaço) é cortada à força
+    return [b[i : i + maximo] for b in saida for i in range(0, len(b), maximo)]
+
+
+def _quebrar_frases(linha: str, maximo: int) -> list[str]:
+    pedacos: list[str] = []
+    atual = ""
+    for frase in FRASE.split(linha):
+        candidato = f"{atual} {frase}" if atual else frase
+        if len(candidato) <= maximo:
+            atual = candidato
+            continue
+        if atual:
+            pedacos.append(atual)
+        atual = frase
+    if atual:
+        pedacos.append(atual)
+    return pedacos
+
+
+def secao_de(bloco: str) -> str | None:
+    primeira = bloco.lstrip().split("\n", 1)[0].strip()
+    return primeira.lstrip("#").strip()[:120] if TITULO.match(primeira) else None
+
+
+def chunks_do_doc(doc: dict, cfg: dict) -> list[dict]:
+    c = cfg["chunk"]
+    maximo, minimo, preferido = (
+        c["max_chars"],
+        c["min_chars"],
+        c["corte_preferido"] * c["max_chars"],
+    )
+    grupos: list[tuple[list[str], str | None]] = []
+    atual: list[str] = []
+    tam = 0
+    secao: str | None = None  # a última seção vista até o começo do chunk atual
+    secao_inicio: str | None = None
+    for b in blocos(doc["texto"], maximo):
+        nova = secao_de(b)
+        cabe = tam + len(b) + (2 if atual else 0) <= maximo
+        if atual and (not cabe or (nova and tam >= preferido)):
+            grupos.append((atual, secao_inicio))
+            atual, tam = [], 0
+        if nova:
+            secao = nova
+        if not atual:
+            secao_inicio = secao
+        atual.append(b)
+        tam += len(b) + (2 if len(atual) > 1 else 0)
+    if atual:
+        if grupos and tam < minimo:
+            grupos[-1][0].extend(atual)  # resto pequeno junta no anterior
+        else:
+            grupos.append((atual, secao_inicio))
+    return [
+        {
+            "id": f"{doc['id']}#{i}",
+            "doc_id": doc["id"],
+            "fonte": doc["fonte"],
+            "formato": doc["formato"],
+            "tipo": doc.get("tipo"),
+            "titulo": doc.get("titulo"),
+            "secao": sec,
+            "ordem": i,
+            "texto": "\n\n".join(partes),
+            "n_chars": len("\n\n".join(partes)),
+        }
+        for i, (partes, sec) in enumerate(grupos)
+    ]
+
+
+def ler_docs(caminho: Path) -> Iterator[dict]:
+    with caminho.open(encoding="utf-8") as f:
+        for linha in f:
+            if linha.strip():
+                yield json.loads(linha)
+
+
+def estatisticas(docs: list[dict], chunks: list[dict], cfg: dict) -> dict[str, Any]:
+    por_doc = collections.Counter(ch["doc_id"] for ch in chunks)
+    grupos: dict[str, dict] = {}
+    for g in sorted({f"{d['fonte']}/{d['formato']}" for d in docs}):
+        cs = [ch["n_chars"] for ch in chunks if f"{ch['fonte']}/{ch['formato']}" == g]
+        grupos[g] = {
+            "docs": sum(1 for d in docs if f"{d['fonte']}/{d['formato']}" == g),
+            "chunks": len(cs),
+            "chars_mediana": statistics.median(cs) if cs else 0,
+            "chars_max": max(cs, default=0),
+        }
+    limite = cfg["chunk"]["max_chars"] + cfg["chunk"]["min_chars"]
+    return {
+        "docs": len(docs),
+        "docs_sem_chunk": sum(1 for d in docs if d["id"] not in por_doc),
+        "chunks": len(chunks),
+        "acima_do_limite": sum(1 for ch in chunks if ch["n_chars"] > limite),
+        "com_secao": sum(1 for ch in chunks if ch["secao"]),
+        "grupos": grupos,
+    }
+
+
+def main() -> int:
+    logging.basicConfig(
+        level=logging.INFO,
+        format="[%(asctime)s] %(name)s: %(message)s",
+        datefmt="%H:%M:%S",
+    )
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    ap.add_argument("--config", required=True, type=Path)
+    ap.add_argument(
+        "--limit", type=int, default=None, help="documentos por fonte × formato"
+    )
+    args = ap.parse_args()
+    cfg = yaml.safe_load(args.config.read_text(encoding="utf-8"))
+    c = cfg["chunk"]
+
+    docs = list(ler_docs(Path(c["entrada"])))
+    if args.limit:
+        docs = [
+            d
+            for _, d, _ in aplicar_limite(
+                [(d["fonte"], d, d["formato"]) for d in docs], args.limit
+            )
+        ]
+    chunks = [ch for d in docs for ch in chunks_do_doc(d, cfg)]
+
+    sufixo = f"_limit{args.limit}" if args.limit else ""
+    out, stats_path = Path(c["out"]), Path(c["stats"])
+    out = out.with_name(f"{out.stem}{sufixo}{out.suffix}")
+    stats_path = stats_path.with_name(f"{stats_path.stem}{sufixo}{stats_path.suffix}")
+    gravar_jsonl(out, chunks)
+    st = estatisticas(docs, chunks, cfg)
+    gravar_atomico(stats_path, json.dumps(st, ensure_ascii=False, indent=2) + "\n")
+    for g, s in st["grupos"].items():
+        log.info(
+            "%-12s docs=%4d chunks=%5d mediana=%5d max=%5d",
+            g,
+            s["docs"],
+            s["chunks"],
+            s["chars_mediana"],
+            s["chars_max"],
+        )
+    log.info(
+        "total: %d chunks de %d documentos (%d sem chunk, %d acima do limite) → %s",
+        st["chunks"],
+        st["docs"],
+        st["docs_sem_chunk"],
+        st["acima_do_limite"],
+        out,
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
