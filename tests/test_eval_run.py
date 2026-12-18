@@ -80,3 +80,34 @@ def test_ponta_a_ponta_com_modelo_mini_e_retomada(tmp_path, modelo_mini):
     # segunda rodada retoma do parcial: não gera de novo nem duplica
     assert run.main(args) == 0
     assert len((out / "preds.parcial.jsonl").read_text().splitlines()) == 2
+
+
+def test_retomada_recusa_rodada_diferente(tmp_path, modelo_mini):
+    icfg = yaml.safe_load(Path("configs/infer.yaml").read_text())
+    icfg["max_new_tokens"] = 2
+    (tmp_path / "infer.yaml").write_text(yaml.safe_dump(icfg, allow_unicode=True))
+    val = _val(tmp_path)
+    cfg = {
+        "infer_config": str(tmp_path / "infer.yaml"),
+        "prompt": "curto",
+        "val": str(val),
+        "out_dir": str(tmp_path / "eval"),
+    }
+    (tmp_path / "eval.yaml").write_text(yaml.safe_dump(cfg))
+    args = [
+        "--config",
+        str(tmp_path / "eval.yaml"),
+        "--snapshot",
+        str(modelo_mini),
+        "--device",
+        "cpu",
+        "--limit",
+        "2",
+    ]
+    assert run.main(args) == 0
+    # mesma pasta, mesmos ids, gabarito diferente: não pode devolver a nota antiga
+    val.write_text(
+        val.read_text(encoding="utf-8").replace("kW", "MW"), encoding="utf-8"
+    )
+    with pytest.raises(SystemExit, match="outra rodada"):
+        run.main(args)

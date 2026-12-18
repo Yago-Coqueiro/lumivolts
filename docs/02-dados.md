@@ -69,7 +69,7 @@ Em `data/raw/`, extraído do zip com `zipfile`. As pastas vêm aninhadas assim d
 - Já com metade do tamanho, o chunk fecha antes de um título Markdown, "Art. N", capítulo ou seção. `secao` guarda o último título visto, para a pergunta poder citar a seção.
 - Resto com menos de 200 caracteres junta no chunk anterior.
 - Tabela (linhas com `|`): o chunk que começa no meio dela leva no começo o título da tabela e a linha de cabeçalho, no campo `contexto`, dentro de 20% do tamanho (`contexto_tabela`). Sem isso o gerador não sabe o que é cada coluna (piloto, rodada 1).
-- v2 (18/12): 7.774 chunks de 900 documentos, 0 acima do limite, 5.209 com seção e 710 com contexto de tabela. Mediana de 1.362 (atos) a 1.693 (anexos PDF) caracteres na v1, de 17/12.
+- v2 (18/12): 7.772 chunks de 900 documentos, 0 acima do limite e 695 com contexto de tabela (tabela colada em outra tabela tem cabeçalho próprio). Mediana de 1.362 (atos) a 1.693 (anexos PDF) caracteres na v1, de 17/12.
 - Problemas conhecidos: chunks de assinatura do SEI ("Documento assinado eletronicamente…", 200 chunks citam isso) não dão boas perguntas; o filtro fica para o gerador (Etapa C). 14 dos 210 PDFs da ANEEL (6,7%) têm a ligadura "ti" trocada por `G`, `=` ou `4` ("Norma=va", "Administra4vo", "úlGmos"). É um problema da extração (MVP 3), ainda não corrigido.
 
 ## Geração de pares P&R
@@ -79,7 +79,9 @@ Esse é o ponto que mais pesa na nota.
 - **Estilo da resposta:** curta e factual, no mesmo jeito das respostas do gabarito (número, nome, data, trecho curto). Evitar frases de abertura como "De acordo com o documento...".
 - **Tipos de pergunta a cobrir:** <definições, valores e prazos, quem é responsável, número de resolução, ...>
 - **Gerador:** Qwen3-8B (Apache-2.0). O Lumi saiu do piloto em 18/12 (nota no [ADR-0004](decisoes/0004-gerador-de-pares.md)). Código: `src/data/make_qa.py` + `configs/qa.yaml`, com as etapas `piloto`, `prompt`, `gerar` (na VM), `filtrar` e `conferir` (ida e volta, na VM).
-- **Limpeza da resposta** (`limpeza`), antes dos filtros: sai o rótulo do tipo de ato antes de um número ("Processo nº 48500…" vira "48500…") e sai "Resposta:".
+- **Limpeza da resposta** (`limpeza`), antes dos filtros:
+  - sai sempre o "Resposta:";
+  - sai o rótulo do tipo de ato antes de um número ("Processo nº 48500…" vira "48500…") só quando a pergunta pede o número. Quando a pergunta pede o ato, o nome dele é a resposta.
 - **Filtros de qualidade** (`configs/qa.yaml`, `filtros`). Cada rejeição sai com o motivo.
   - Resposta com até 20 palavras, sem terminar em "...".
   - A pergunta cita o número do documento do título e não diz "neste documento" nem "no trecho".

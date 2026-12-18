@@ -704,6 +704,20 @@ def gravar_atomico(caminho: Path, conteudo: str) -> None:
     tmp.replace(caminho)
 
 
+def ler_parcial(caminho: Path) -> Iterator[dict]:
+    """JSONL de um job que pode ter caído no meio de uma escrita: a última linha cortada é pulada com aviso."""
+    linhas = [ln for ln in caminho.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    for i, ln in enumerate(linhas):
+        try:
+            yield json.loads(ln)
+        except json.JSONDecodeError:
+            if i < len(linhas) - 1:
+                raise
+            logging.getLogger("extract").warning(
+                "%s: última linha cortada (queda no meio da escrita), pulada", caminho
+            )
+
+
 def gravar_jsonl(caminho: Path, linhas: list[dict]) -> None:
     gravar_atomico(
         caminho, "".join(json.dumps(ln, ensure_ascii=False) + "\n" for ln in linhas)

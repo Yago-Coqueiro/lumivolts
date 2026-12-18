@@ -64,9 +64,9 @@ def tokenizar(
             tokenize=True,
             return_dict=False,
         )
-        if isinstance(
-            prompt_ids, dict
-        ):  # algumas versões devolvem BatchEncoding mesmo com return_dict=False
+        if hasattr(
+            prompt_ids, "keys"
+        ):  # BatchEncoding (é UserDict, não dict) em algumas versões
             prompt_ids = prompt_ids["input_ids"]
         resposta_ids = tok(p["resposta"].strip() + fim, add_special_tokens=False)[
             "input_ids"
@@ -171,6 +171,16 @@ def main(argv: list[str] | None = None) -> int:
         len(val),
         desc_v,
     )
+    # conferência manual no teste da VM: a emenda prompt + resposta tem de ser o que o template faria
+    p0 = ler_pares(Path(cfg["data"]["train"]), 1)[0]
+    completo = tok.apply_chat_template(
+        mensagens(prompt, p0["pergunta"])
+        + [{"role": "assistant", "content": p0["resposta"].strip()}],
+        tokenize=False,
+        enable_thinking=False,
+    )
+    log.info("par 1 emendado:  %r", tok.decode(treino[0]["input_ids"])[-160:])
+    log.info("par 1 template:  %r", completo[-160:])
 
     if t["gradient_checkpointing"]:
         model.gradient_checkpointing_enable()
@@ -232,7 +242,13 @@ def main(argv: list[str] | None = None) -> int:
         data_collator=lambda lote: juntar(lote, pad_id),
     )
     t0 = time.perf_counter()
-    resultado = trainer.train(resume_from_checkpoint=a.resume or None)
+    retomar = None
+    if a.resume:
+        from transformers.trainer_utils import get_last_checkpoint
+
+        retomar = get_last_checkpoint(str(out))
+        log.info("retomando de %s", retomar or "nenhum checkpoint: começando do zero")
+    resultado = trainer.train(resume_from_checkpoint=retomar)
     model.save_pretrained(out)  # PeftModel grava só o adapter
 
     hist = [h for h in trainer.state.log_history if "loss" in h or "eval_loss" in h]

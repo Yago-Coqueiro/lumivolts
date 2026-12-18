@@ -71,10 +71,11 @@ referencia:                     # como a pergunta cita o documento (artigo pela 
   masculino: [despacho, aviso, manual]
   padrao: "o documento"
 
-limpeza:                        # antes dos filtros (rodada 2): rótulo do tipo de ato antes de um número sai da resposta
-  prefixos_resposta:
+limpeza:                        # antes dos filtros (rodada 2)
+  prefixos_resposta:            # sempre
     - '(?i)^resposta\s*:\s*'
-    - '(?i)^(o |a )?(processo|despacho|of[ií]cio|portaria|resolu[cç][aã]o( normativa| autorizativa| homologat[oó]ria)?|nota t[eé]cnica|aviso)\s+n[º°o.]?\s*(?=\d)'
+  rotulos_de_numero:            # só quando a pergunta pede "número": "Processo nº 48500…" vira "48500…"
+    - '(?i)^(o |a )?(processo|despacho|of[ií]cio|portaria|resolu[cç][aã]o( normativa| autorizativa| homologat[oó]ria)?|nota t[eé]cnica|aviso)\s+n[º°o]?\.?\s*(?=\d)'
 
 ida_volta:                      # o próprio gerador responde à pergunta lendo o chunk; fica o par com Token F1 >= min_f1
   min_f1: 0.6

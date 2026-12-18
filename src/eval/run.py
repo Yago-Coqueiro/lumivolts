@@ -20,6 +20,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from src.data.extract import ler_parcial
 from src.eval.token_f1 import mean_scores, score
 from src.infer.prompts import escolher, limpar, mensagens
 
@@ -57,6 +58,41 @@ def resumir(linhas: list[dict[str, Any]], extras: dict[str, Any]) -> dict[str, A
 
 def sha256(caminho: Path) -> str:
     return hashlib.sha256(caminho.read_bytes()).hexdigest()[:16]
+
+
+def assinatura_da_rodada(
+    adapter: str | None, val_path: Path, prompt: dict, icfg: dict
+) -> dict:
+    """O que define as respostas: retomar só faz sentido se tudo isso for igual ao da rodada parcial."""
+    pesos = Path(adapter) / "adapter_model.safetensors" if adapter else None
+    return {
+        "adapter_sha256": sha256(pesos) if pesos and pesos.exists() else None,
+        "val_sha256": sha256(val_path),
+        "prompt": prompt,
+        "max_new_tokens": icfg["max_new_tokens"],
+        "revision": icfg["revision"],
+        "stop_tokens": icfg["stop_tokens"],
+    }
+
+
+def checar_retomada(out: Path, assinatura: dict) -> None:
+    """Grava a assinatura numa rodada nova; numa retomada, recusa se a rodada parcial for outra."""
+    arq = out / "assinatura.json"
+    if (out / "preds.parcial.jsonl").exists() and arq.exists():
+        antiga = json.loads(arq.read_text(encoding="utf-8"))
+        if antiga != assinatura:
+            difere = sorted(k for k in assinatura if antiga.get(k) != assinatura[k])
+            raise SystemExit(
+                f"{out} tem respostas de outra rodada ({', '.join(difere)} mudou): use outro "
+                "--out-dir ou apague a pasta; retomar daria a nota antiga"
+            )
+    elif (out / "preds.parcial.jsonl").exists():
+        raise SystemExit(
+            f"{out} tem respostas sem assinatura de outra rodada: use outro --out-dir"
+        )
+    arq.write_text(
+        json.dumps(assinatura, ensure_ascii=False, indent=1), encoding="utf-8"
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -102,12 +138,10 @@ def main(argv: list[str] | None = None) -> int:
     )
     out.mkdir(parents=True, exist_ok=True)
     parcial = out / "preds.parcial.jsonl"
+    checar_retomada(out, assinatura_da_rodada(a.adapter, val_path, prompt, icfg))
     feitas = {}
     if parcial.exists():
-        feitas = {
-            r["id"]: r
-            for r in map(json.loads, parcial.read_text(encoding="utf-8").splitlines())
-        }
+        feitas = {r["id"]: r for r in ler_parcial(parcial)}
         log.info("retomando: %d perguntas já em %s", len(feitas), parcial)
 
     if a.snapshot:

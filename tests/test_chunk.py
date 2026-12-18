@@ -150,3 +150,19 @@ def test_contexto_que_nao_cabe_fica_de_fora():
     linhas = [f"| B{i} | {i} |" for i in range(80)]
     cs = ch.chunks_do_doc(_doc(cab + "\n" + "\n".join(linhas)), _cfg(maximo=400))
     assert all(c["contexto"] == "" for c in cs) and max(c["n_chars"] for c in cs) <= 430
+
+
+def test_tabela_seguida_de_outra_tabela_tem_cabecalho_proprio():
+    t1 = "| CLASSE | TUSD |\n| --- | --- |\n" + "\n".join(
+        f"| B{i} | {i},32 |" for i in range(30)
+    )
+    t2 = "| PRAZO | DIAS |\n| --- | --- |\n" + "\n".join(
+        f"| Etapa {i} | {i} |" for i in range(30)
+    )
+    cs = ch.chunks_do_doc(_doc(t1 + "\n\n" + t2), _cfg(maximo=400))
+    for c in cs:
+        if _corpo(c).startswith("| Etapa"):
+            assert c["contexto"].startswith("| PRAZO | DIAS |")
+        if _corpo(c).startswith("| B"):
+            assert c["contexto"].startswith("| CLASSE | TUSD |")
+    assert any(_corpo(c).startswith("| Etapa") for c in cs)

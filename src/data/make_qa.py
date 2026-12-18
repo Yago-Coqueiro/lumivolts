@@ -29,7 +29,7 @@ from typing import Any
 
 import yaml
 
-from src.data.extract import gravar_atomico, gravar_jsonl
+from src.data.extract import gravar_atomico, gravar_jsonl, ler_parcial
 from src.eval.token_f1 import normalize, token_f1
 
 log = logging.getLogger("make_qa")
@@ -49,10 +49,9 @@ ATO = re.compile(
 
 
 def ler_jsonl(caminho: Path) -> Iterator[dict]:
-    with caminho.open(encoding="utf-8") as f:
-        for linha in f:
-            if linha.strip():
-                yield json.loads(linha)
+    yield from ler_parcial(
+        caminho
+    )  # gerar e conferir retomam de arquivos que podem ter caído no meio
 
 
 def selecionar_piloto(chunks: list[dict], cfg: dict) -> list[dict]:
@@ -187,10 +186,19 @@ def contem_sequencia(seq: list[str], alvo: list[str]) -> bool:
     return n > 0 and any(alvo[i : i + n] == seq for i in range(len(alvo) - n + 1))
 
 
-def limpar_resposta(resposta: str, prefixos: list[str]) -> str:
-    """Tira rótulos do começo ("Resposta:", "Processo nº" antes do número); nunca deixa a resposta vazia."""
+PEDE_NUMERO = re.compile(r"\bn[úu]mero\b", re.IGNORECASE)
+
+
+def limpar_resposta(resposta: str, pergunta: str, limpeza: dict) -> str:
+    """Tira "Resposta:" sempre e o rótulo do ato ("Processo nº") só quando a pergunta pede o número.
+
+    Se a pergunta pede o ato ("qual resolução fixa…"), o nome do ato é parte da resposta e fica.
+    Nunca deixa a resposta vazia."""
+    padroes = list(limpeza.get("prefixos_resposta", []))
+    if PEDE_NUMERO.search(pergunta or ""):
+        padroes += limpeza.get("rotulos_de_numero", [])
     r = resposta.strip()
-    for padrao in prefixos:
+    for padrao in padroes:
         limpa = re.sub(padrao, "", r, count=1).strip()
         if limpa:
             r = limpa
@@ -234,7 +242,7 @@ def filtrar(
     aprovados, motivos, vistas = [], collections.Counter(), set()
     n_pares = json_invalido = recuperados = prefixadas = limpas = 0
     f, r = cfg["filtros"], cfg["referencia"]
-    prefixos = cfg.get("limpeza", {}).get("prefixos_resposta", [])
+    limpeza = cfg.get("limpeza", {})
     for b in brutos:
         pares = ler_pares(b["saida"])
         if pares is None:
@@ -247,7 +255,12 @@ def filtrar(
         for i, par in enumerate(pares):
             n_pares += 1
             resposta = str(par.get("resposta") or "").strip()
-            if resposta and (limpa := limpar_resposta(resposta, prefixos)) != resposta:
+            pergunta_bruta = str(par.get("pergunta") or "")
+            if (
+                resposta
+                and (limpa := limpar_resposta(resposta, pergunta_bruta, limpeza))
+                != resposta
+            ):
                 par = {**par, "resposta": limpa}
                 limpas += 1
             pergunta = str(par.get("pergunta") or "").strip()
@@ -319,10 +332,17 @@ def conferir_pares(
 ) -> tuple[list[dict], dict[str, Any]]:
     """Ida e volta: `responder(mensagens, par) -> texto` responde lendo o chunk; fica o par com F1 >= min_f1."""
     minimo = cfg["ida_volta"]["min_f1"]
-    mantidos, f1s = [], []
+    mantidos, f1s, falhas = [], [], 0
     for par in pares:
         msgs = mensagens_ida_volta(par, chunks[par["chunk_id"]], cfg)
-        volta = " ".join(str(responder(msgs, par)).split())
+        try:
+            volta = " ".join(str(responder(msgs, par)).split())
+        except Exception as exc:  # noqa: BLE001 — um par ruim (ex.: OOM num chunk longo) não derruba os outros
+            log.error(
+                "%s: ida e volta falhou: %s: %s", par["id"], type(exc).__name__, exc
+            )
+            falhas += 1
+            continue
         f1 = token_f1(volta, par["resposta"])
         f1s.append(f1)
         if f1 >= minimo:
@@ -336,6 +356,7 @@ def conferir_pares(
         "taxa": round(len(mantidos) / len(pares), 3) if pares else 0.0,
         "f1_mediano": round(f1s[len(f1s) // 2], 3) if f1s else 0.0,
         "min_f1": minimo,
+        "falhas": falhas,
     }
     return mantidos, stats
 
@@ -405,14 +426,18 @@ def conferir(
         with parcial.open("a", encoding="utf-8") as fp:
             for i, par in enumerate(faltam, 1):
                 t = time.perf_counter()
-                txt, n, _ = gerar_um(
-                    model,
-                    tok,
-                    mensagens_ida_volta(par, chunks[par["chunk_id"]], cfg),
-                    cfg["ida_volta"]["max_new_tokens"],
-                    stop,
-                    cfg["device"],
-                )
+                try:
+                    txt, n, _ = gerar_um(
+                        model,
+                        tok,
+                        mensagens_ida_volta(par, chunks[par["chunk_id"]], cfg),
+                        cfg["ida_volta"]["max_new_tokens"],
+                        stop,
+                        cfg["device"],
+                    )
+                except Exception as exc:  # noqa: BLE001 — sem gravar: a retomada tenta de novo
+                    log.error("%s falhou: %s: %s", par["id"], type(exc).__name__, exc)
+                    continue
                 feitas[par["id"]] = txt
                 fp.write(
                     json.dumps({"id": par["id"], "volta": txt}, ensure_ascii=False)
@@ -427,7 +452,12 @@ def conferir(
                     n,
                     time.perf_counter() - t,
                 )
-    return conferir_pares(pares, chunks, cfg, lambda _msgs, par: feitas[par["id"]])
+    respondidos = [
+        p for p in pares if p["id"] in feitas
+    ]  # os que falharam ficam para a retomada
+    return conferir_pares(
+        respondidos, chunks, cfg, lambda _msgs, par: feitas[par["id"]]
+    )
 
 
 def gerar(

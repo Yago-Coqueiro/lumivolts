@@ -235,18 +235,34 @@ def test_filtrar_recupera_objetos_de_lista_quebrada():
 
 
 @pytest.mark.parametrize(
-    "bruta,limpa",
+    "pergunta,bruta,limpa",
     [
-        ("Processo nº 48500.027285/2026-69", "48500.027285/2026-69"),
-        ("Resposta: R$ 460,32/MWh", "R$ 460,32/MWh"),
-        ("Despacho nº 3.673", "3.673"),
-        ("o Ofício n° 12/2026", "12/2026"),
-        ("Processo administrativo sancionador", "Processo administrativo sancionador"),
-        ("10 (dez) dias", "10 (dez) dias"),
+        (
+            "qual é o número do processo?",
+            "Processo nº 48500.027285/2026-69",
+            "48500.027285/2026-69",
+        ),
+        ("qual é a TUSD?", "Resposta: R$ 460,32/MWh", "R$ 460,32/MWh"),
+        ("qual é o número do despacho?", "Despacho nº. 3.673", "3.673"),
+        ("qual o número do ofício?", "o Ofício n° 12/2026", "12/2026"),
+        # a pergunta pede o ato, não o número: o nome do ato é parte da resposta
+        (
+            "qual ato fixa o prazo?",
+            "Resolução Normativa nº 1.000/2021",
+            "Resolução Normativa nº 1.000/2021",
+        ),
+        (
+            "qual é o rito?",
+            "Processo administrativo sancionador",
+            "Processo administrativo sancionador",
+        ),
+        ("qual é o prazo?", "10 (dez) dias", "10 (dez) dias"),
     ],
 )
-def test_limpar_resposta_tira_prefixo_de_tipo(bruta, limpa):
-    assert mq.limpar_resposta(bruta, CFG["limpeza"]["prefixos_resposta"]) == limpa
+def test_limpar_resposta_tira_rotulo_so_quando_a_pergunta_pede_o_numero(
+    pergunta, bruta, limpa
+):
+    assert mq.limpar_resposta(bruta, pergunta, CFG["limpeza"]) == limpa
 
 
 def test_resposta_precisa_ser_copia_literal_do_trecho():
@@ -308,3 +324,40 @@ def test_ida_e_volta_mantem_so_quem_o_gerador_responde_igual():
     assert stats["conferidos"] == 2 and stats["mantidos"] == 1
     assert CHUNK["texto"] in vistas[0]  # o gerador responde lendo o trecho
     assert CFG["ida_volta"]["min_f1"] == 0.6
+
+
+def test_ler_jsonl_tolera_ultima_linha_cortada(tmp_path, caplog):
+    p = tmp_path / "parcial.jsonl"
+    p.write_text('{"id": "a"}\n{"id": "b"}\n{"id": "c", "vol', encoding="utf-8")
+    assert [r["id"] for r in mq.ler_jsonl(p)] == ["a", "b"]
+    assert "cortada" in caplog.text
+    p.write_text('{"id": "a"}\nlixo\n{"id": "c"}\n', encoding="utf-8")
+    with pytest.raises(json.JSONDecodeError):
+        list(
+            mq.ler_jsonl(p)
+        )  # linha ruim no meio não é queda no meio da escrita: é erro
+
+
+def test_conferir_pares_segue_quando_um_par_falha():
+    pares = [
+        {
+            "id": "a",
+            "chunk_id": CHUNK["id"],
+            "pergunta": "P1?",
+            "resposta": "R$ 460,32/MWh",
+        },
+        {
+            "id": "b",
+            "chunk_id": CHUNK["id"],
+            "pergunta": "P2?",
+            "resposta": "30 de junho de 2027",
+        },
+    ]
+
+    def responder(msgs, par):
+        if par["id"] == "a":
+            raise RuntimeError("CUDA out of memory")
+        return "30 de junho de 2027"
+
+    mantidos, stats = mq.conferir_pares(pares, {CHUNK["id"]: CHUNK}, CFG, responder)
+    assert [m["id"] for m in mantidos] == ["b"] and stats["falhas"] == 1

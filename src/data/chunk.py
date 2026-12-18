@@ -61,6 +61,15 @@ def cabecalho_de(bloco: str) -> str:
     return linhas[0]
 
 
+def tem_cabecalho_proprio(bloco: str) -> bool:
+    linhas = bloco.strip().splitlines()
+    return (
+        len(linhas) > 1
+        and linhas[0].startswith("|")
+        and bool(SEPARADOR.match(linhas[1].strip()))
+    )
+
+
 def contexto_de(titulo: str | None, cabecalho: str, orcamento: int) -> str:
     """Título + cabeçalho se couber no orçamento; senão só o cabeçalho; senão nada."""
     for ctx in ([f"{titulo}\n\n{cabecalho}"] if titulo else []) + [cabecalho]:
@@ -152,8 +161,10 @@ def chunks_do_doc(doc: dict, cfg: dict) -> list[dict]:
     na_tabela = False
     for b in blocos(doc["texto"], maximo, orcamento):
         tabela = eh_tabela(b)
-        continua = tabela and na_tabela
-        if tabela and not na_tabela:
+        # bloco com "| --- |" na 2ª linha é uma tabela nova, mesmo colada na anterior
+        nova_tabela = tabela and (not na_tabela or tem_cabecalho_proprio(b))
+        continua = tabela and not nova_tabela
+        if nova_tabela:
             tab_cab = cabecalho_de(b)
             legenda = (
                 anterior and len(anterior) <= TITULO_MAX and LEGENDA.match(anterior)

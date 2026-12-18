@@ -150,3 +150,31 @@ def test_ponta_a_ponta_com_modelo_mini_e_adapter_na_validacao(tmp_path, modelo_m
         )["n"]
         == 2
     )
+
+
+def test_resume_sem_checkpoint_comeca_do_zero(tmp_path, modelo_mini):
+    cfg = yaml.safe_load(Path("configs/train/lora_bf16.yaml").read_text())
+    icfg = yaml.safe_load(Path("configs/infer.yaml").read_text())
+    icfg["dtype"] = "float32"
+    (tmp_path / "infer.yaml").write_text(yaml.safe_dump(icfg, allow_unicode=True))
+    cfg["infer_config"] = str(tmp_path / "infer.yaml")
+    cfg["train"].update(
+        max_steps=1, batch_size=2, grad_accum=1, gradient_checkpointing=False
+    )
+    cfg["data"] = {
+        "train": str(_pares(tmp_path, "train", 4)),
+        "val": str(_pares(tmp_path, "val", 2)),
+    }
+    (tmp_path / "train.yaml").write_text(yaml.safe_dump(cfg, allow_unicode=True))
+    args = [
+        "--config",
+        str(tmp_path / "train.yaml"),
+        "--snapshot",
+        str(modelo_mini),
+        "--device",
+        "cpu",
+        "--output-dir",
+        str(tmp_path / "exp"),
+        "--resume",
+    ]
+    assert sft.main(args) == 0
