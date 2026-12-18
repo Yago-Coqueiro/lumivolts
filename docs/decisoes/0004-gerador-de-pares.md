@@ -61,3 +61,7 @@ Proposta: **opção 2 como gerador principal, comparada com a opção 1 no pilot
 - A decisão não muda: a opção 2 já era a principal.
 - O Qwen3-8B ainda não passou no portão: 87/131 pares corretos e úteis (66,4%), contra a meta de 85%. A meta continua a mesma.
 - As correções do gerador ficam na rodada 2 do piloto (ver `docs/plano.md`).
+
+## Nota de 18/12 (noite): portão
+
+Depois de 3 rodadas, o portão baixou para 80% (ADR-0005). A rodada 3 mediu 80,0% com a ida e volta.
