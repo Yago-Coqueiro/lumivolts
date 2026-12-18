@@ -18,6 +18,13 @@ A nota final é a média do F1 por pergunta.
 
 Fica em `src/eval/token_f1.py`, com testes em `tests/test_token_f1.py`.
 
+A validação local roda com `python -m src.eval.run --config configs/eval.yaml [--adapter outputs/<exp>]`:
+- usa a mesma geração do `src.infer.predict` (modelo, revisão, prompt e `max_new_tokens` de `configs/infer.yaml`);
+- grava `outputs/eval/<adapter ou base>_<prompt>/` com `preds.jsonl` (F1 por pergunta) e `metrics.json`;
+- o `metrics.json` traz Token F1, precisão, revocação, tokens por resposta, vazias, cortadas e o sha256 da `qa_val`;
+- retoma pelo `preds.parcial.jsonl`;
+- foi testada só em CPU com o modelo mini.
+
 ```python
 import re
 import unicodedata

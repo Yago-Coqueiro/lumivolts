@@ -1,0 +1,6 @@
+# Validação local (docs/03-avaliacao.md). Modelo, revisão, dtype, parada, max_new_tokens e prompts vêm da
+# config de inferência, para a validação medir exatamente o que vai para o Kaggle.
+infer_config: configs/infer.yaml
+prompt: curto
+val: data/processed/qa_val.jsonl     # campos: id, pergunta, resposta (gabarito)
+out_dir: outputs/eval                # outputs/eval/<adapter ou base>_<prompt>[_limit]/

@@ -1,0 +1,152 @@
+"""src/train/sft.py: máscara da loss, descarte por tamanho e ponta a ponta com o modelo mini em CPU."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import yaml
+
+from src.train import sft
+
+
+def test_loss_so_na_resposta():
+    ex = sft.montar_exemplo([10, 11, 12], [20, 21], max_len=8)
+    assert ex == {
+        "input_ids": [10, 11, 12, 20, 21],
+        "labels": [-100, -100, -100, 20, 21],
+    }
+
+
+def test_exemplo_que_nao_cabe_ou_sem_resposta_e_descartado():
+    assert sft.montar_exemplo([1] * 6, [2] * 3, max_len=8) is None
+    assert sft.montar_exemplo([1, 2], [], max_len=8) is None
+
+
+def test_juntar_faz_padding_a_direita():
+    torch = __import__("pytest").importorskip("torch")
+    lote = sft.juntar(
+        [
+            {"input_ids": [5, 6, 7], "labels": [-100, 6, 7]},
+            {"input_ids": [8], "labels": [8]},
+        ],
+        0,
+    )
+    assert lote["input_ids"].tolist() == [[5, 6, 7], [8, 0, 0]]
+    assert lote["labels"].tolist() == [[-100, 6, 7], [8, -100, -100]]
+    assert lote["attention_mask"].tolist() == [[1, 1, 1], [1, 0, 0]]
+    assert lote["input_ids"].dtype == torch.long
+
+
+def _pares(tmp_path, nome, n):
+    p = tmp_path / nome
+    linhas = [
+        {
+            "id": f"{nome}{i}",
+            "pergunta": f"Segundo a ND 5.{i}, qual é a tensão?",
+            "resposta": "127/220 V",
+        }
+        for i in range(n)
+    ]
+    p.write_text(
+        "".join(json.dumps(x, ensure_ascii=False) + "\n" for x in linhas),
+        encoding="utf-8",
+    )
+    return p
+
+
+def test_mascara_real_decodifica_so_a_resposta(modelo_mini):
+    from transformers import AutoTokenizer
+
+    tok = AutoTokenizer.from_pretrained(modelo_mini)
+    icfg = yaml.safe_load(Path("configs/infer.yaml").read_text())
+    exs, desc = sft.tokenizar(
+        tok,
+        [{"pergunta": "Qual é a tensão?", "resposta": " 127/220 V "}],
+        icfg["prompts"]["curto"],
+        "<|im_end|>",
+        512,
+    )
+    alvo = [t for t in exs[0]["labels"] if t != -100]
+    assert desc == 0 and tok.decode(alvo) == "127/220 V<|im_end|>"
+
+
+def test_ponta_a_ponta_com_modelo_mini_e_adapter_na_validacao(tmp_path, modelo_mini):
+    cfg = yaml.safe_load(Path("configs/train/lora_bf16.yaml").read_text())
+    icfg = yaml.safe_load(Path("configs/infer.yaml").read_text())
+    icfg["dtype"], icfg["max_new_tokens"] = "float32", 4
+    (tmp_path / "infer.yaml").write_text(yaml.safe_dump(icfg, allow_unicode=True))
+    cfg["infer_config"] = str(tmp_path / "infer.yaml")
+    cfg["train"].update(
+        max_steps=2,
+        batch_size=2,
+        grad_accum=2,
+        logging_steps=1,
+        save_steps=1,
+        gradient_checkpointing=False,
+    )
+    cfg["data"] = {
+        "train": str(_pares(tmp_path, "train", 12)),
+        "val": str(_pares(tmp_path, "val", 4)),
+    }
+    (tmp_path / "train.yaml").write_text(yaml.safe_dump(cfg, allow_unicode=True))
+    out = tmp_path / "exp"
+    assert (
+        sft.main(
+            [
+                "--config",
+                str(tmp_path / "train.yaml"),
+                "--snapshot",
+                str(modelo_mini),
+                "--device",
+                "cpu",
+                "--limit",
+                "8",
+                "--output-dir",
+                str(out),
+            ]
+        )
+        == 0
+    )
+    resumo = json.loads((out / "train.json").read_text())
+    assert (
+        resumo["exemplos_treino"] == 8 and resumo["passos"] == 2 and resumo["parcial"]
+    )
+    assert (out / "adapter_model.safetensors").exists() and (
+        out / "adapter_config.json"
+    ).exists()
+    assert not list(out.glob("model*.safetensors"))  # nunca o modelo base inteiro
+    assert len((out / "loss.csv").read_text().splitlines()) >= 3
+
+    from src.eval import run
+
+    ecfg = {
+        "infer_config": str(tmp_path / "infer.yaml"),
+        "prompt": "curto",
+        "val": cfg["data"]["val"],
+        "out_dir": str(tmp_path / "eval"),
+    }
+    (tmp_path / "eval.yaml").write_text(yaml.safe_dump(ecfg))
+    assert (
+        run.main(
+            [
+                "--config",
+                str(tmp_path / "eval.yaml"),
+                "--snapshot",
+                str(modelo_mini),
+                "--device",
+                "cpu",
+                "--adapter",
+                str(out),
+                "--limit",
+                "2",
+            ]
+        )
+        == 0
+    )
+    assert (
+        json.loads(
+            (tmp_path / "eval" / "exp_curto_limit" / "metrics.json").read_text()
+        )["n"]
+        == 2
+    )

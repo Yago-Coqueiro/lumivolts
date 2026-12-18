@@ -1,0 +1,8 @@
+# Avaliação e treino (src/eval/run.py, src/train/sft.py, src/model/mini.py). torch e transformers iguais aos da VM
+# (docs/04-treino.md). No Mac o torch é CPU; na VM o torch cu130 já vem no venv ~/venvs/lumi.
+# Instalar: uv pip install --python .venv/bin/python -r requirements-train.txt
+torch==2.14.1
+transformers==5.27.1
+peft==0.22.0
+accelerate==1.16.0
+pyyaml==6.0.5

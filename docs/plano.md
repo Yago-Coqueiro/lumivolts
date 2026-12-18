@@ -62,5 +62,18 @@ Ponto de partida: `data/interim/docs.jsonl` (900 documentos, 11,6 M caracteres).
 | B. Chunking | orquestrador | `src/data/chunk.py` + `configs/data.yaml`, `--limit`: quebra por artigo, seção e parágrafo, linhas longas cortadas; `data/interim/chunks.jsonl` com `doc_id`; 0 chunk acima do limite (teste) | feito (17/12): 7.710 chunks de 900 documentos, 0 acima do limite, 0 texto perdido; 8 testes em `tests/test_chunk.py` (150 no total) |
 | C. Piloto (portão) | orquestrador + revisor + **Felipe olha 20 pares** | `src/data/make_qa.py` em 50 chunks variados (ANEEL ato/anexo, CEMIG norma/tabela) → ~150 pares, com filtros automáticos: resposta ancorada no trecho, resposta curta (limite no YAML), pergunta cita o documento, sem duplicata. O revisor confere 100% do piloto contra o trecho: **≥ 85% corretos e úteis** para seguir | agora (rodada 2 do piloto): rodada 1 em 17/12 com Qwen3-8B 87/131 corretos e úteis (66,4%; ANEEL 72%, CEMIG 57%), abaixo dos 85%. Erros: tabela sem cabeçalho, resposta parcial, pergunta sem a condição, premissa falsa, prefixo "Processo nº". Gerador agora é só o Qwen3-8B (decisão do Felipe em 18/12, nota no ADR-0004). Rodadas em `reports/qa/piloto_rodadas.md` |
 | D. Escala e split | orquestrador (job de GPU com estimativa e OK antes, se passar de 15 min) | Pares do corpus todo; split **por documento**, seed 42, ~10% dos documentos na validação (300 a 500 pares); `data/processed/qa_train.jsonl` e `qa_val.jsonl`; teste com 0 documento nos dois; estatísticas + histograma do tamanho das respostas em `02-dados.md` | a fazer |
-| E. Validação local e fechar | orquestrador (VM pelo Chrome) + revisor | Lumi sem treino (prompt do EXP-000) roda na `qa_val`: Token F1 local registrado ao lado do 0,17510 do Kaggle; revisor com 0 bloqueantes; docs, commit e OK do Felipe | a fazer |
+| E. Validação local e fechar | orquestrador (VM pelo Chrome) + revisor | Lumi sem treino (prompt do EXP-000) roda na `qa_val`: Token F1 local registrado ao lado do 0,17510 do Kaggle; revisor com 0 bloqueantes; docs, commit e OK do Felipe | a fazer (código pronto: `src/eval/run.py` + `configs/eval.yaml`, testado em CPU com o modelo mini em 18/12; falta a `qa_val` da Etapa D e a GPU) |
+
+## Plano menor: MVP 5 (primeiro LoRA bf16), proposto em 18/12, não executado
+
+Depende do MVP 4: `qa_train.jsonl` e `qa_val.jsonl` prontos e o Token F1 local do Lumi base (Etapa E) registrado. Método do ADR-0002: LoRA em bf16, loss só na resposta, carga por pread.
+
+| Etapa | Quem | Pronto quando | Status |
+| --- | --- | --- | --- |
+| 0. Esqueleto em CPU | orquestrador | `src/train/sft.py` + `configs/train/lora_bf16.yaml` + `src/model/mini.py`; teste ponta a ponta no modelo mini com `--limit 8` (treino → adapter → `src.eval.run --adapter`); retomada por checkpoint testada | feito (18/12): 5 testes em `tests/test_sft.py`, 184 no total; retomada conferida depois de uma queda simulada |
+| A. Teste pequeno na VM | orquestrador (VM pelo Chrome) | `--limit 50`, menos de 15 min: a loss cai, o adapter carrega no `src.eval.run`, o pico de memória fica dentro do vigia (RAM < 80% do cgroup); segundos por passo medidos | a fazer |
+| B. Estimativa e OK | orquestrador + **time aprova** | Config final, tempo estimado da época (s/passo × passos) e plano de retomada. Job acima de 15 min só com OK; acima de 6 h, nunca de uma vez | a fazer |
+| C. Treino completo | orquestrador (job de GPU) | Treino até o fim, com retomada se cair; `outputs/exp-001/` com o adapter, `loss.csv` e `train.json`; só o adapter, sem o modelo base | a fazer |
+| D. Avaliação e registro | orquestrador + revisor | `src.eval.run --adapter outputs/exp-001` na `qa_val`, com Token F1 **acima do Lumi base** (Etapa E do MVP 4); `EXP-001` com curva de loss e tabela comparativa; revisor com 0 bloqueantes | a fazer |
+| E. Fechar | orquestrador + **Felipe** | Docs, commit, OK do Felipe. A submissão no Kaggle só com o OK dele | a fazer |
 

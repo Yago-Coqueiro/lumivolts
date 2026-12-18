@@ -1,0 +1,31 @@
+# Primeiro LoRA bf16 (ADR-0002; docs/04-treino.md). Esqueleto do MVP 5: testado só em CPU com o modelo mini.
+# O prompt de treino é o MESMO da inferência (infer_config + prompt), para o modelo ver na prova o que viu no treino.
+infer_config: configs/infer.yaml     # modelo, revisão, dtype e prompts
+prompt: curto
+seed: 42
+device: cuda
+output_dir: outputs/exp-001          # só o adapter + checkpoints leves do LoRA (nada do modelo base)
+
+lora:
+  r: 16
+  alpha: 32
+  dropout: 0.05
+  target_modules: [q_proj, k_proj, v_proj, o_proj, in_proj, out_proj, up_proj, down_proj]  # 05_carga.json, 16/12
+
+train:
+  lr: 2.0e-4
+  epochs: 2
+  max_steps: -1                      # > 0 corta antes (teste pequeno)
+  batch_size: 2                      # por passo
+  grad_accum: 4                      # efetivo = 8
+  max_seq_len: 1024                  # exemplo maior é descartado e contado no log
+  warmup_ratio: 0.03
+  scheduler: cosine
+  gradient_checkpointing: true
+  logging_steps: 10
+  save_steps: 200                    # checkpoint para retomar (--resume)
+  save_total_limit: 2
+
+data:
+  train: data/processed/qa_train.jsonl   # campos: id, pergunta, resposta
+  val: data/processed/qa_val.jsonl

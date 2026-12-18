@@ -48,8 +48,10 @@ def test_casar_aplica_as_renomeacoes_em_sequencia():
     assert mapa == {"backbone.embedding.weight": "model.embeddings.weight"} and faltando == []
 
 
-def test_regras_sem_transformers_usam_o_padrao():
-    assert carga.regras_de_renomear("nemotron_h") == list(carga.RENOMEAR)  # sem transformers instalado aqui
+def test_regras_sem_transformers_usam_o_padrao(monkeypatch):
+    # simula o ambiente sem transformers (None em sys.modules faz o import falhar), instalado ou não aqui
+    monkeypatch.setitem(sys.modules, "transformers.conversion_mapping", None)
+    assert carga.regras_de_renomear("nemotron_h") == list(carga.RENOMEAR)
 
 
 def test_casar_exige_mesmo_shape():

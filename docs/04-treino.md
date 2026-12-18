@@ -5,7 +5,7 @@
 - VM do CEIA, servidor "Notebook NLP – 1/3 de GPU": GB10 via MPS (26 GiB de VRAM), 4 vCPUs, 9,31 GB de RAM no contêiner (um OOM derruba o Jupyter do time). A memória da GPU **não** conta nesse limite. Detalhes e números em [ADR-0002](decisoes/0002-ambiente-de-treino.md) e [`infra/vm.md`](infra/vm.md).
 - **Carregar o modelo só por `src/model/load.py` (pread).** `from_pretrained` e `safe_open` estouram a RAM na carga (+7,7 GB); o pread fica em 2,3 GB.
 - PyTorch 2.14.1+cu130 (sm_121), transformers 5.27.1, `peft`, `trl`. Kernels Mamba (`mamba-ssm`, `causal-conv1d`) em fallback PyTorch: correto, mais lento.
-- Versões fixas em `pyproject.toml` / `requirements.txt`.
+- Versões fixas em `requirements-train.txt` (Mac: torch CPU para os testes; VM: o venv `~/venvs/lumi`).
 
 ## Método atual
 
@@ -15,7 +15,9 @@
 
 ## Configuração de partida
 
-`configs/train/qlora_base.yaml`
+`configs/train/lora_bf16.yaml`, lida por `src/train/sft.py`. O prompt de treino é o mesmo da inferência (`infer_config` + `prompt`). A loss cobre só a resposta e o `<|im_end|>`: o prompt recebe rótulo -100. Esqueleto testado só em CPU, com o modelo mini (`src/model/mini.py`, um Llama aleatório criado na hora). **Nenhum treino real rodou ainda.**
+
+Valores de partida (resumo):
 
 ```yaml
 model: ceia-br/lumi-4b
@@ -30,7 +32,7 @@ train:
   epochs: 2
   batch_size: 8          # efetivo, com gradient accumulation
   max_seq_len: 1024
-  warmup_ratio: 0.03
+  warmup_ratio: 0.03     # transformers 5: vai como float em warmup_steps
   scheduler: cosine
   gradient_checkpointing: true
   bf16: true

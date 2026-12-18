@@ -101,7 +101,9 @@ python -m src.data.extract   --config configs/data.yaml
 python -m src.data.make_qa   --config configs/data.yaml --limit 20
 
 # treino
-python -m src.train.sft      --config configs/train/qlora_base.yaml
+python -m src.train.sft      --config configs/train/lora_bf16.yaml --limit 50
+python -m src.train.sft      --config configs/train/lora_bf16.yaml --snapshot outputs/mini --device cpu --limit 8   # teste em CPU
+python -m src.model.mini     --out outputs/mini                    # modelo mini para testes em CPU (sem download)
 
 # avaliação local
 python -m src.eval.run       --config configs/eval.yaml --adapter outputs/<exp>
