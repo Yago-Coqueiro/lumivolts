@@ -4,9 +4,12 @@
   python -m src.data.make_qa --config configs/qa.yaml prompt --limit 1        # mostra o prompt (sem GPU)
   python -m src.data.make_qa --config configs/qa.yaml gerar --gerador lumi --limit 2    # na VM
   python -m src.data.make_qa --config configs/qa.yaml filtrar --gerador lumi            # sem GPU
+  python -m src.data.make_qa --config configs/qa.yaml conferir --gerador qwen3-8b       # na VM: ida e volta
 
 `gerar` grava uma linha por chunk em qa_raw_<gerador>.jsonl e retoma de onde parou. `filtrar` lê esse
 arquivo, aplica os filtros de configs/qa.yaml e grava qa_<gerador>.jsonl (aprovados) e as contagens.
+`conferir` faz o gerador responder cada pergunta aprovada lendo o chunk e grava qa_<gerador>_conferido.jsonl
+só com os pares em que a resposta dele bate com a do par (Token F1 >= ida_volta.min_f1).
 O modelo vem do cache do Hugging Face; nenhum token é lido.
 """
 
@@ -27,7 +30,7 @@ from typing import Any
 import yaml
 
 from src.data.extract import gravar_atomico, gravar_jsonl
-from src.eval.token_f1 import normalize
+from src.eval.token_f1 import normalize, token_f1
 
 log = logging.getLogger("make_qa")
 
@@ -184,6 +187,16 @@ def contem_sequencia(seq: list[str], alvo: list[str]) -> bool:
     return n > 0 and any(alvo[i : i + n] == seq for i in range(len(alvo) - n + 1))
 
 
+def limpar_resposta(resposta: str, prefixos: list[str]) -> str:
+    """Tira rótulos do começo ("Resposta:", "Processo nº" antes do número); nunca deixa a resposta vazia."""
+    r = resposta.strip()
+    for padrao in prefixos:
+        limpa = re.sub(padrao, "", r, count=1).strip()
+        if limpa:
+            r = limpa
+    return r
+
+
 def motivo_rejeicao(par: dict, chunk: dict, f: dict) -> str | None:
     """None se o par passa em todos os filtros; senão, o primeiro motivo."""
     pergunta, resposta, evidencia = (
@@ -191,6 +204,8 @@ def motivo_rejeicao(par: dict, chunk: dict, f: dict) -> str | None:
     )
     if not pergunta or not resposta:
         return "campo_vazio"
+    if f.get("rejeitar_reticencias") and resposta.rstrip().endswith(("...", "…")):
+        return "resposta_cortada"
     if len(resposta.split()) > f["max_palavras_resposta"]:
         return "resposta_longa"
     pl = pergunta.lower()
@@ -202,6 +217,10 @@ def motivo_rejeicao(par: dict, chunk: dict, f: dict) -> str | None:
         return "pergunta_sem_documento"
     if recall(resposta, chunk["texto"]) < f["min_recall_resposta"]:
         return "resposta_fora_do_trecho"
+    if f.get("exigir_resposta_literal") and not contem_sequencia(
+        tokens(resposta), tokens(chunk["texto"])
+    ):
+        return "resposta_nao_literal"
     if not evidencia or recall(evidencia, chunk["texto"]) < f["min_recall_evidencia"]:
         return "evidencia_fora_do_trecho"
     if recall(resposta, pergunta) > f["max_resposta_na_pergunta"]:
@@ -213,8 +232,9 @@ def filtrar(
     brutos: list[dict], chunks: dict[str, dict], cfg: dict
 ) -> tuple[list[dict], dict[str, Any]]:
     aprovados, motivos, vistas = [], collections.Counter(), set()
-    n_pares = json_invalido = recuperados = prefixadas = 0
+    n_pares = json_invalido = recuperados = prefixadas = limpas = 0
     f, r = cfg["filtros"], cfg["referencia"]
+    prefixos = cfg.get("limpeza", {}).get("prefixos_resposta", [])
     for b in brutos:
         pares = ler_pares(b["saida"])
         if pares is None:
@@ -226,6 +246,10 @@ def filtrar(
         chunk = chunks[b["chunk_id"]]
         for i, par in enumerate(pares):
             n_pares += 1
+            resposta = str(par.get("resposta") or "").strip()
+            if resposta and (limpa := limpar_resposta(resposta, prefixos)) != resposta:
+                par = {**par, "resposta": limpa}
+                limpas += 1
             pergunta = str(par.get("pergunta") or "").strip()
             if (
                 f["prefixar_sem_documento"]
@@ -270,55 +294,75 @@ def filtrar(
         "aprovados": len(aprovados),
         "taxa_aprovacao": round(len(aprovados) / n_pares, 3) if n_pares else 0.0,
         "prefixadas": prefixadas,
+        "respostas_limpas": limpas,
         "rejeitados_por_motivo": dict(motivos.most_common()),
         "palavras_resposta_mediana": palavras[len(palavras) // 2] if palavras else 0,
     }
     return aprovados, stats
 
 
+def mensagens_ida_volta(par: dict, chunk: dict, cfg: dict) -> list[dict[str, str]]:
+    iv = cfg["ida_volta"]
+    user = (
+        iv["user"]
+        .replace("{texto}", chunk["texto"])
+        .replace("{pergunta}", par["pergunta"])
+    )
+    return [
+        {"role": "system", "content": iv["system"]},
+        {"role": "user", "content": user},
+    ]
+
+
+def conferir_pares(
+    pares: list[dict], chunks: dict[str, dict], cfg: dict, responder: Any
+) -> tuple[list[dict], dict[str, Any]]:
+    """Ida e volta: `responder(mensagens, par) -> texto` responde lendo o chunk; fica o par com F1 >= min_f1."""
+    minimo = cfg["ida_volta"]["min_f1"]
+    mantidos, f1s = [], []
+    for par in pares:
+        msgs = mensagens_ida_volta(par, chunks[par["chunk_id"]], cfg)
+        volta = " ".join(str(responder(msgs, par)).split())
+        f1 = token_f1(volta, par["resposta"])
+        f1s.append(f1)
+        if f1 >= minimo:
+            mantidos.append(
+                {**par, "resposta_ida_volta": volta, "f1_ida_volta": round(f1, 3)}
+            )
+    f1s.sort()
+    stats = {
+        "conferidos": len(pares),
+        "mantidos": len(mantidos),
+        "taxa": round(len(mantidos) / len(pares), 3) if pares else 0.0,
+        "f1_mediano": round(f1s[len(f1s) // 2], 3) if f1s else 0.0,
+        "min_f1": minimo,
+    }
+    return mantidos, stats
+
+
 # ---------- geração (VM) ----------
 
 
-def gerar(
-    cfg: dict, nome: str, chunks: list[dict], saida: Path, snapshot: str | None
-) -> None:
+def carregar_gerador(
+    cfg: dict, nome: str, snapshot: str | None
+) -> tuple[Any, Any, list[int]]:
     for k in ("HF_TOKEN", "HUGGING_FACE_HUB_TOKEN", "HUGGINGFACE_HUB_TOKEN"):
         os.environ.pop(k, None)  # o modelo vem do cache; nenhum token chega ao processo
     import torch
     from huggingface_hub import snapshot_download
 
-    from src.infer.predict import gerar as gerar_um
     from src.infer.predict import ids_de_parada
     from src.model.load import carregar
 
     g = cfg["geradores"][nome]
-    feitos = {r["chunk_id"] for r in ler_jsonl(saida)} if saida.exists() else set()
-    faltam = [c for c in chunks if c["id"] not in feitos]
-    log.info(
-        "%s: %d chunks, %d já feitos, %d faltam",
-        nome,
-        len(chunks),
-        len(feitos),
-        len(faltam),
-    )
-    if not faltam:
-        return
     torch.manual_seed(cfg["seed"])
+    padroes = ["*.json", "*.safetensors", "*.jinja", "tokenizer*", "*.txt"]
     snap = (
         Path(snapshot)
         if snapshot
         else Path(
             snapshot_download(
-                g["model"],
-                revision=g["revision"],
-                token=False,
-                allow_patterns=[
-                    "*.json",
-                    "*.safetensors",
-                    "*.jinja",
-                    "tokenizer*",
-                    "*.txt",
-                ],
+                g["model"], revision=g["revision"], token=False, allow_patterns=padroes
             )
         )
     )
@@ -330,7 +374,79 @@ def gerar(
         time.perf_counter() - t0,
         json.dumps(info, ensure_ascii=False)[:200],
     )
-    stop = ids_de_parada(tok, g["stop_tokens"])
+    return model, tok, ids_de_parada(tok, g["stop_tokens"])
+
+
+def conferir(
+    cfg: dict,
+    nome: str,
+    pares: list[dict],
+    chunks: dict[str, dict],
+    parcial: Path,
+    snapshot: str | None,
+) -> tuple[list[dict], dict[str, Any]]:
+    """Respostas de ida e volta, uma linha por par em `parcial` (retoma de onde parou)."""
+    from src.infer.predict import gerar as gerar_um
+
+    feitas = (
+        {r["id"]: r["volta"] for r in ler_jsonl(parcial)} if parcial.exists() else {}
+    )
+    faltam = [p for p in pares if p["id"] not in feitas]
+    log.info(
+        "%s: %d pares, %d já conferidos, %d faltam",
+        nome,
+        len(pares),
+        len(feitas),
+        len(faltam),
+    )
+    if faltam:
+        model, tok, stop = carregar_gerador(cfg, nome, snapshot)
+        parcial.parent.mkdir(parents=True, exist_ok=True)
+        with parcial.open("a", encoding="utf-8") as fp:
+            for i, par in enumerate(faltam, 1):
+                t = time.perf_counter()
+                txt, n, _ = gerar_um(
+                    model,
+                    tok,
+                    mensagens_ida_volta(par, chunks[par["chunk_id"]], cfg),
+                    cfg["ida_volta"]["max_new_tokens"],
+                    stop,
+                    cfg["device"],
+                )
+                feitas[par["id"]] = txt
+                fp.write(
+                    json.dumps({"id": par["id"], "volta": txt}, ensure_ascii=False)
+                    + "\n"
+                )
+                fp.flush()
+                log.info(
+                    "%d/%d %s: %d tokens em %.1f s",
+                    i,
+                    len(faltam),
+                    par["id"],
+                    n,
+                    time.perf_counter() - t,
+                )
+    return conferir_pares(pares, chunks, cfg, lambda _msgs, par: feitas[par["id"]])
+
+
+def gerar(
+    cfg: dict, nome: str, chunks: list[dict], saida: Path, snapshot: str | None
+) -> None:
+    from src.infer.predict import gerar as gerar_um
+
+    feitos = {r["chunk_id"] for r in ler_jsonl(saida)} if saida.exists() else set()
+    faltam = [c for c in chunks if c["id"] not in feitos]
+    log.info(
+        "%s: %d chunks, %d já feitos, %d faltam",
+        nome,
+        len(chunks),
+        len(feitos),
+        len(faltam),
+    )
+    if not faltam:
+        return
+    model, tok, stop = carregar_gerador(cfg, nome, snapshot)
     saida.parent.mkdir(parents=True, exist_ok=True)
     with saida.open("a", encoding="utf-8") as fp:
         for i, c in enumerate(faltam, 1):
@@ -381,7 +497,9 @@ def main(argv: list[str] | None = None) -> int:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     ap.add_argument("--config", required=True, type=Path)
-    ap.add_argument("etapa", choices=["piloto", "prompt", "gerar", "filtrar"])
+    ap.add_argument(
+        "etapa", choices=["piloto", "prompt", "gerar", "filtrar", "conferir"]
+    )
     ap.add_argument("--gerador", help="nome em configs/qa.yaml (geradores)")
     ap.add_argument("--limit", type=int, help="só os N primeiros chunks do piloto")
     ap.add_argument(
@@ -418,9 +536,20 @@ def main(argv: list[str] | None = None) -> int:
         gerar(cfg, a.gerador, chunks, raw, a.snapshot)
         return 0
     por_id = {c["id"]: c for c in chunks}
+    base = Path(cfg["saida_dir"]) / f"qa_{a.gerador}{sufixo}"
+    if a.etapa == "conferir":
+        pares = list(ler_jsonl(base.with_suffix(".jsonl")))
+        parcial = base.with_name(base.name + "_ida_volta.parcial.jsonl")
+        mantidos, stats = conferir(cfg, a.gerador, pares, por_id, parcial, a.snapshot)
+        gravar_jsonl(base.with_name(base.name + "_conferido.jsonl"), mantidos)
+        gravar_atomico(
+            base.with_name(base.name + "_conferido_stats.json"),
+            json.dumps(stats, ensure_ascii=False, indent=2) + "\n",
+        )
+        log.info("%s ida e volta: %s", a.gerador, json.dumps(stats, ensure_ascii=False))
+        return 0
     brutos = [b for b in ler_jsonl(raw) if b["chunk_id"] in por_id]
     aprovados, stats = filtrar(brutos, por_id, cfg)
-    base = Path(cfg["saida_dir"]) / f"qa_{a.gerador}{sufixo}"
     gravar_jsonl(base.with_suffix(".jsonl"), aprovados)
     gravar_atomico(
         base.with_name(base.name + "_stats.json"),

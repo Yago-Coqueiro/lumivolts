@@ -11,6 +11,9 @@ documento e a seção onde começa, para a pergunta gerada poder dizer de que do
 - Os blocos são somados até o máximo. Já com `corte_preferido` do máximo, o chunk fecha antes de um título
   Markdown ou de um "Art. N", para não começar artigo ou seção no fim de um chunk.
 - Resto menor que `min_chars` junta no chunk anterior.
+- Tabela (linhas com "|"): o chunk que começa no meio dela leva no começo o título da tabela e a linha de
+  cabeçalho (campo `contexto`), dentro de `contexto_tabela` × max. Sem isso o gerador não sabe o que é cada
+  coluna e escolhe uma célula ambígua (piloto, rodada 1).
 """
 
 from __future__ import annotations
@@ -35,6 +38,35 @@ TITULO = re.compile(
     r"^(#{1,6} \S|Art\.\s*\d|CAP[IÍ]TULO\s|SE[CÇ][AÃ]O\s)", re.IGNORECASE
 )
 FRASE = re.compile(r"(?<=[.;:!?])\s+(?=[A-ZÀ-Ý0-9(])")
+SEPARADOR = re.compile(r"^\|?\s*:?-{3,}")  # "| --- | --- |" da tabela Markdown
+LEGENDA = re.compile(r"^(#{1,6}\s*)?(tabela|quadro|anexo)\b", re.IGNORECASE)
+TITULO_MAX = 200
+
+
+def eh_tabela(bloco: str) -> bool:
+    """Toda linha é linha de tabela: começa com "|" (Markdown) ou tem " | " entre células (docx)."""
+    linhas = [ln.strip() for ln in bloco.splitlines() if ln.strip()]
+    return bool(linhas) and all(ln.startswith("|") or " | " in ln for ln in linhas)
+
+
+def cabecalho_de(bloco: str) -> str:
+    """Primeira linha da tabela; na Markdown, junto com a linha "| --- |" que vem logo depois."""
+    linhas = bloco.strip().splitlines()
+    if (
+        len(linhas) > 1
+        and linhas[0].startswith("|")
+        and SEPARADOR.match(linhas[1].strip())
+    ):
+        return "\n".join(linhas[:2])
+    return linhas[0]
+
+
+def contexto_de(titulo: str | None, cabecalho: str, orcamento: int) -> str:
+    """Título + cabeçalho se couber no orçamento; senão só o cabeçalho; senão nada."""
+    for ctx in ([f"{titulo}\n\n{cabecalho}"] if titulo else []) + [cabecalho]:
+        if len(ctx) <= orcamento:
+            return ctx
+    return ""
 
 
 def _quebrar(texto: str, maximo: int, sep: str) -> list[str]:
@@ -54,8 +86,10 @@ def _quebrar(texto: str, maximo: int, sep: str) -> list[str]:
     return pedacos
 
 
-def blocos(texto: str, maximo: int) -> list[str]:
-    """Parágrafos do texto, cada um com no máximo `maximo` caracteres."""
+def blocos(texto: str, maximo: int, reserva_tabela: int = 0) -> list[str]:
+    """Parágrafos do texto, cada um com no máximo `maximo` caracteres.
+
+    Tabela partida por linha usa `maximo - reserva_tabela`, para caber o contexto no chunk seguinte."""
     saida: list[str] = []
     for par in re.split(r"\n\s*\n", texto):
         par = par.strip()
@@ -64,7 +98,8 @@ def blocos(texto: str, maximo: int) -> list[str]:
         if len(par) <= maximo:
             saida.append(par)
             continue
-        for linha in _quebrar(par, maximo, "\n"):
+        limite = maximo - reserva_tabela if eh_tabela(par) else maximo
+        for linha in _quebrar(par, limite, "\n"):
             if len(linha) <= maximo:
                 saida.append(linha)
                 continue
@@ -104,28 +139,50 @@ def chunks_do_doc(doc: dict, cfg: dict) -> list[dict]:
         c["min_chars"],
         c["corte_preferido"] * c["max_chars"],
     )
-    grupos: list[tuple[list[str], str | None]] = []
+    orcamento = int(c.get("contexto_tabela", 0) * maximo)
+    grupos: list[tuple[list[str], str | None, str]] = []
     atual: list[str] = []
     tam = 0
     secao: str | None = None  # a última seção vista até o começo do chunk atual
     secao_inicio: str | None = None
-    for b in blocos(doc["texto"], maximo):
+    ctx_atual = ""
+    anterior: str | None = None  # bloco antes da tabela: candidato a título dela
+    tab_titulo: str | None = None
+    tab_cab = ""
+    na_tabela = False
+    for b in blocos(doc["texto"], maximo, orcamento):
+        tabela = eh_tabela(b)
+        continua = tabela and na_tabela
+        if tabela and not na_tabela:
+            tab_cab = cabecalho_de(b)
+            legenda = (
+                anterior and len(anterior) <= TITULO_MAX and LEGENDA.match(anterior)
+            )
+            tab_titulo = anterior if legenda else None
+        na_tabela, anterior = tabela, b
         nova = secao_de(b)
         cabe = tam + len(b) + (2 if atual else 0) <= maximo
         if atual and (not cabe or (nova and tam >= preferido)):
-            grupos.append((atual, secao_inicio))
+            grupos.append((atual, secao_inicio, ctx_atual))
             atual, tam = [], 0
         if nova:
             secao = nova
         if not atual:
             secao_inicio = secao
+            ctx_atual = contexto_de(tab_titulo, tab_cab, orcamento) if continua else ""
+            if ctx_atual and len(ctx_atual) + 2 + len(b) > maximo:
+                ctx_atual = (
+                    ""  # linha de tabela enorme: o limite vale mais que o contexto
+                )
+            tam = len(ctx_atual) + 2 if ctx_atual else 0
         atual.append(b)
         tam += len(b) + (2 if len(atual) > 1 else 0)
     if atual:
         if grupos and tam < minimo:
             grupos[-1][0].extend(atual)  # resto pequeno junta no anterior
         else:
-            grupos.append((atual, secao_inicio))
+            grupos.append((atual, secao_inicio, ctx_atual))
+    textos = ["\n\n".join(([ctx] if ctx else []) + partes) for partes, _, ctx in grupos]
     return [
         {
             "id": f"{doc['id']}#{i}",
@@ -136,10 +193,11 @@ def chunks_do_doc(doc: dict, cfg: dict) -> list[dict]:
             "titulo": doc.get("titulo"),
             "secao": sec,
             "ordem": i,
-            "texto": "\n\n".join(partes),
-            "n_chars": len("\n\n".join(partes)),
+            "contexto": ctx,
+            "texto": texto,
+            "n_chars": len(texto),
         }
-        for i, (partes, sec) in enumerate(grupos)
+        for i, ((_, sec, ctx), texto) in enumerate(zip(grupos, textos))
     ]
 
 
@@ -168,6 +226,7 @@ def estatisticas(docs: list[dict], chunks: list[dict], cfg: dict) -> dict[str, A
         "chunks": len(chunks),
         "acima_do_limite": sum(1 for ch in chunks if ch["n_chars"] > limite),
         "com_secao": sum(1 for ch in chunks if ch["secao"]),
+        "com_contexto_tabela": sum(1 for ch in chunks if ch.get("contexto")),
         "grupos": grupos,
     }
 

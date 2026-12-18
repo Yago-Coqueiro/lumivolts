@@ -72,7 +72,7 @@ def test_secao_markdown_passa_para_os_chunks_seguintes():
 def test_linha_de_tabela_nao_e_partida():
     linhas = [f"ITEM {i} | Cabo 4 AWG | {i},5 m | 13,8 kV" for i in range(30)]
     cs = ch.chunks_do_doc(_doc("\n".join(linhas)), _cfg())
-    pedacos = [ln for c in cs for ln in c["texto"].splitlines()]
+    pedacos = [ln for c in cs for ln in _corpo(c).splitlines()]
     assert pedacos == linhas
 
 
@@ -102,3 +102,51 @@ def test_estatisticas_contam_docs_sem_chunk_e_acima_do_limite():
     assert (
         st["docs_sem_chunk"] == 1 and st["acima_do_limite"] == 0 and st["chunks"] == 1
     )
+
+
+def _corpo(c):
+    """Texto do chunk sem o contexto de tabela repetido no começo."""
+    return (
+        c["texto"][len(c["contexto"]) :].lstrip("\n") if c["contexto"] else c["texto"]
+    )
+
+
+def test_tabela_markdown_longa_repete_titulo_e_cabecalho():
+    cab = "| SUBGRUPO | POSTO | TUSD |\n| --- | --- | --- |"
+    linhas = [f"| B{i} | P | {i},32 |" for i in range(60)]
+    texto = "Tabela 1 - Tarifas\n\n" + cab + "\n" + "\n".join(linhas)
+    cs = ch.chunks_do_doc(_doc(texto), _cfg(maximo=400))
+    assert len(cs) > 2
+    for c in cs[
+        1:
+    ]:  # todo chunk que começa no meio da tabela sabe de que tabela é e o que é cada coluna
+        assert c["contexto"] == "Tabela 1 - Tarifas\n\n" + cab
+        assert c["texto"].startswith(c["contexto"] + "\n")
+    corpo = [ln for c in cs for ln in _corpo(c).splitlines() if ln.startswith("| B")]
+    assert corpo == linhas  # nenhuma linha perdida nem repetida fora do contexto
+    assert max(c["n_chars"] for c in cs) <= 400 + 30
+
+
+def test_tabela_em_paragrafos_leva_titulo_e_cabecalho():
+    titulo = "## Tabela 2 - Distâncias verticais"
+    cab = "Índice | Natureza do obstáculo | Distância"
+    linhas = [f"({i}) | Obstáculo número {i} | {i},80" for i in range(40)]
+    texto = "\n\n".join(
+        ["Texto antes da tabela.", titulo, cab, *linhas, "Nota depois da tabela."]
+    )
+    cs = ch.chunks_do_doc(_doc(texto), _cfg(maximo=400))
+    meio = [c for c in cs if _corpo(c).startswith("(")]
+    assert meio and all(c["contexto"] == f"{titulo}\n\n{cab}" for c in meio)
+    assert all(c["contexto"] == "" for c in cs if not _corpo(c).startswith("("))
+    assert [
+        ln for c in cs for ln in _corpo(c).split("\n\n") if ln.startswith("(")
+    ] == linhas
+
+
+def test_contexto_que_nao_cabe_fica_de_fora():
+    cab = (
+        "| " + " | ".join(f"COLUNA {i}" for i in range(20)) + " |"
+    )  # maior que 20% de 400
+    linhas = [f"| B{i} | {i} |" for i in range(80)]
+    cs = ch.chunks_do_doc(_doc(cab + "\n" + "\n".join(linhas)), _cfg(maximo=400))
+    assert all(c["contexto"] == "" for c in cs) and max(c["n_chars"] for c in cs) <= 430

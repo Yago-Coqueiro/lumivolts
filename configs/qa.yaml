@@ -3,7 +3,7 @@
 seed: 42
 chunks: data/interim/chunks.jsonl
 piloto_chunks: data/interim/qa_piloto_chunks.jsonl
-saida_dir: data/interim                 # qa_raw_<gerador>.jsonl, qa_<gerador>.jsonl, qa_<gerador>_stats.json
+saida_dir: data/interim/piloto_r2       # rodada 2 do piloto; a rodada 1 ficou em data/interim/ (qa_raw_<gerador>.jsonl, qa_<gerador>.jsonl, _stats.json)
 
 piloto:
   por_grupo: {aneel/json: 12, aneel/pdf: 12, aneel/docx: 8, cemig/md: 18}   # 50 chunks
@@ -41,16 +41,22 @@ prompt:
     Escreva até {n} perguntas que este trecho responde, cada uma com a resposta.
     Regras:
     - A pergunta precisa se entender sozinha, sem o trecho. Comece toda pergunta com "Segundo {referencia}, " e depois diga o assunto. Nunca escreva "neste documento" ou "no trecho".
-    - A resposta é curta e exata: o valor, o nome, a data, o número ou a expressão que está no trecho, com no máximo 15 palavras. Sem frase de abertura e sem repetir a pergunta.
-    - A resposta tem de estar escrita no trecho. Não invente e não use conhecimento de fora.
+    - Ponha na pergunta a condição que torna a resposta única: a linha e a coluna da tabela, o item, a classe, a situação ou o período. Se a mesma pergunta servir para mais de uma linha da tabela, não faça essa pergunta.
+    - Pergunte só o que o trecho afirma. Não presuma fatos: se o pedido foi negado, não pergunte quem recebe. Ao perguntar uma data, diga de que evento ela é (publicação, protocolo, prazo, vigência).
+    - Não pergunte a data, o número ou a ementa do próprio documento.
+    - A resposta é copiada do trecho, palavra por palavra: o menor pedaço que responde por completo (todos os itens, se for uma lista; o valor com a unidade). No máximo 15 palavras. Sem frase de abertura, sem repetir a pergunta e sem rótulo como "Processo nº", "Despacho nº" ou "Resposta:".
+    - Não invente e não use conhecimento de fora.
     - "evidencia" é a frase do trecho, copiada sem mudar nada, que contém a resposta.
-    - Prefira fatos úteis: valores, prazos, percentuais, responsáveis, definições, números de atos, requisitos técnicos. Ignore assinaturas, cabeçalhos e listas de destinatários.
+    - Se o trecho começar com o título e o cabeçalho de uma tabela, eles foram repetidos de antes do trecho: use-os para saber o que é cada coluna.
+    - Prefira fatos úteis: valores, prazos, percentuais, responsáveis, definições, requisitos técnicos. Ignore assinaturas, cabeçalhos de página e listas de destinatários.
     - Se o trecho não tiver nada que valha uma pergunta, devolva [].
 
     Formato: [{"pergunta": "...", "resposta": "...", "evidencia": "..."}]
 
 filtros:
   max_palavras_resposta: 20
+  exigir_resposta_literal: true # os tokens da resposta aparecem em sequência no chunk (rodada 2)
+  rejeitar_reticencias: true    # resposta terminada em "..." foi cortada (rodada 2)
   min_recall_resposta: 0.8      # fração dos tokens da resposta que estão no chunk
   min_recall_evidencia: 0.9     # idem para a evidência
   max_resposta_na_pergunta: 0.7 # fração dos tokens da resposta que já estão na pergunta
@@ -64,3 +70,23 @@ referencia:                     # como a pergunta cita o documento (artigo pela 
   feminino: [portaria, resolução, nota, nd, norma, instrução]
   masculino: [despacho, aviso, manual]
   padrao: "o documento"
+
+limpeza:                        # antes dos filtros (rodada 2): rótulo do tipo de ato antes de um número sai da resposta
+  prefixos_resposta:
+    - '(?i)^resposta\s*:\s*'
+    - '(?i)^(o |a )?(processo|despacho|of[ií]cio|portaria|resolu[cç][aã]o( normativa| autorizativa| homologat[oó]ria)?|nota t[eé]cnica|aviso)\s+n[º°o.]?\s*(?=\d)'
+
+ida_volta:                      # o próprio gerador responde à pergunta lendo o chunk; fica o par com Token F1 >= min_f1
+  min_f1: 0.6
+  max_new_tokens: 64
+  system: >-
+    Você responde perguntas usando só o trecho dado. Responda só com o pedaço do trecho que responde,
+    copiado sem mudar nada, sem frase de abertura.
+  user: |-
+    Trecho:
+    <<<
+    {texto}
+    >>>
+
+    Pergunta: {pergunta}
+

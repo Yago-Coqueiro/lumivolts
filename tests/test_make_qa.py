@@ -229,3 +229,82 @@ def test_filtrar_recupera_objetos_de_lista_quebrada():
     assert (
         st["json_recuperado"] == 1 and st["json_invalido"] == 0 and len(aprovados) == 1
     )
+
+
+# ---------- rodada 2 do piloto (C.2) ----------
+
+
+@pytest.mark.parametrize(
+    "bruta,limpa",
+    [
+        ("Processo nº 48500.027285/2026-69", "48500.027285/2026-69"),
+        ("Resposta: R$ 460,32/MWh", "R$ 460,32/MWh"),
+        ("Despacho nº 3.673", "3.673"),
+        ("o Ofício n° 12/2026", "12/2026"),
+        ("Processo administrativo sancionador", "Processo administrativo sancionador"),
+        ("10 (dez) dias", "10 (dez) dias"),
+    ],
+)
+def test_limpar_resposta_tira_prefixo_de_tipo(bruta, limpa):
+    assert mq.limpar_resposta(bruta, CFG["limpeza"]["prefixos_resposta"]) == limpa
+
+
+def test_resposta_precisa_ser_copia_literal_do_trecho():
+    # todos os tokens estão no trecho, mas não em sequência: era aprovada pelo recall, agora não
+    par = _par(resposta="460,32 TUSD", evidencia="TUSD de R$ 460,32/MWh.")
+    assert mq.motivo_rejeicao(par, CHUNK, F) == "resposta_nao_literal"
+    assert mq.motivo_rejeicao(_par(resposta="460,32/MWh"), CHUNK, F) is None
+
+
+def test_resposta_cortada_com_reticencias_e_rejeitada():
+    par = _par(resposta="1º de outubro de 2026 a ...")
+    assert mq.motivo_rejeicao(par, CHUNK, F) == "resposta_cortada"
+
+
+def test_filtrar_limpa_a_resposta_antes_dos_filtros():
+    texto = CHUNK["texto"] + " Processo nº 48500.027285/2026-69."
+    chunk = {**CHUNK, "texto": texto}
+    par = {
+        "pergunta": "Segundo o Despacho nº 3673/2026, qual é o número do processo?",
+        "resposta": "Processo nº 48500.027285/2026-69",
+        "evidencia": "Processo nº 48500.027285/2026-69.",
+    }
+    bruto = {"chunk_id": chunk["id"], "gerador": "qwen3-8b", "saida": json.dumps([par])}
+    aprovados, stats = mq.filtrar([bruto], {chunk["id"]: chunk}, CFG)
+    assert [a["resposta"] for a in aprovados] == ["48500.027285/2026-69"]
+    assert stats["respostas_limpas"] == 1
+
+
+def test_prompt_v2_pede_copia_literal_e_condicao():
+    user = mq.mensagens(CHUNK, CFG)[1]["content"]
+    assert "copiad" in user and "condição" in user and "Processo nº" in user
+
+
+def test_ida_e_volta_mantem_so_quem_o_gerador_responde_igual():
+    pares = [
+        {
+            "id": "a",
+            "chunk_id": CHUNK["id"],
+            "pergunta": "P1?",
+            "resposta": "R$ 460,32/MWh",
+        },
+        {
+            "id": "b",
+            "chunk_id": CHUNK["id"],
+            "pergunta": "P2?",
+            "resposta": "30 de junho de 2027",
+        },
+    ]
+    respostas = {"P1?": "TUSD de R$ 460,32/MWh", "P2?": "1º de outubro de 2026"}
+    vistas = []
+
+    def responder(msgs, par):
+        vistas.append(msgs[-1]["content"])
+        return next(r for p, r in respostas.items() if p in msgs[-1]["content"])
+
+    mantidos, stats = mq.conferir_pares(pares, {CHUNK["id"]: CHUNK}, CFG, responder)
+    assert [m["id"] for m in mantidos] == ["a"]
+    assert mantidos[0]["resposta_ida_volta"] == "TUSD de R$ 460,32/MWh"
+    assert stats["conferidos"] == 2 and stats["mantidos"] == 1
+    assert CHUNK["texto"] in vistas[0]  # o gerador responde lendo o trecho
+    assert CFG["ida_volta"]["min_f1"] == 0.6

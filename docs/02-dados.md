@@ -68,8 +68,9 @@ Em `data/raw/`, extraído do zip com `zipfile`. As pastas vêm aninhadas assim d
 - Blocos são parágrafos. Parágrafo grande quebra por linha, depois por frase, depois por palavra; linha de tabela não é partida.
 - Já com metade do tamanho, o chunk fecha antes de um título Markdown, "Art. N", capítulo ou seção. `secao` guarda o último título visto, para a pergunta poder citar a seção.
 - Resto com menos de 200 caracteres junta no chunk anterior.
-- v1 (17/12): 7.710 chunks de 900 documentos, 0 acima do limite, 0 documento com texto perdido (conferido juntando os chunks de volta); 5.146 com seção. Mediana de 1.362 (atos) a 1.693 (anexos PDF) caracteres.
-- Problemas conhecidos: chunks de assinatura do SEI ("Documento assinado eletronicamente…", 200 chunks citam isso) não dão boas perguntas; o filtro fica para o gerador (Etapa C). A continuação de uma tabela longa perde o cabeçalho.
+- Tabela (linhas com `|`): o chunk que começa no meio dela leva no começo o título da tabela e a linha de cabeçalho, no campo `contexto`, dentro de 20% do tamanho (`contexto_tabela`). Sem isso o gerador não sabe o que é cada coluna (piloto, rodada 1).
+- v2 (18/12): 7.774 chunks de 900 documentos, 0 acima do limite, 5.209 com seção e 710 com contexto de tabela. Mediana de 1.362 (atos) a 1.693 (anexos PDF) caracteres na v1, de 17/12.
+- Problemas conhecidos: chunks de assinatura do SEI ("Documento assinado eletronicamente…", 200 chunks citam isso) não dão boas perguntas; o filtro fica para o gerador (Etapa C). 14 dos 210 PDFs da ANEEL (6,7%) têm a ligadura "ti" trocada por `G`, `=` ou `4` ("Norma=va", "Administra4vo", "úlGmos"). É um problema da extração (MVP 3), ainda não corrigido.
 
 ## Geração de pares P&R
 
@@ -77,8 +78,19 @@ Esse é o ponto que mais pesa na nota.
 
 - **Estilo da resposta:** curta e factual, no mesmo jeito das respostas do gabarito (número, nome, data, trecho curto). Evitar frases de abertura como "De acordo com o documento...".
 - **Tipos de pergunta a cobrir:** <definições, valores e prazos, quem é responsável, número de resolução, ...>
-- **Gerador:** piloto com Qwen3-8B (Apache-2.0) e Lumi-4B nos mesmos 50 chunks ([ADR-0004](decisoes/0004-gerador-de-pares.md)). Código: `src/data/make_qa.py` + `configs/qa.yaml` (`piloto`, `prompt`, `gerar` na VM, `filtrar`).
-- **Filtros de qualidade** (`configs/qa.yaml`, `filtros`): resposta com até 20 palavras; pergunta cita o número do documento do título e não diz "neste documento"/"no trecho"; 80% dos tokens da resposta e 90% dos da evidência estão no chunk; resposta não repete a pergunta; sem pergunta duplicada. Cada rejeição sai com o motivo.
+- **Gerador:** Qwen3-8B (Apache-2.0). O Lumi saiu do piloto em 18/12 (nota no [ADR-0004](decisoes/0004-gerador-de-pares.md)). Código: `src/data/make_qa.py` + `configs/qa.yaml`, com as etapas `piloto`, `prompt`, `gerar` (na VM), `filtrar` e `conferir` (ida e volta, na VM).
+- **Limpeza da resposta** (`limpeza`), antes dos filtros: sai o rótulo do tipo de ato antes de um número ("Processo nº 48500…" vira "48500…") e sai "Resposta:".
+- **Filtros de qualidade** (`configs/qa.yaml`, `filtros`). Cada rejeição sai com o motivo.
+  - Resposta com até 20 palavras, sem terminar em "...".
+  - A pergunta cita o número do documento do título e não diz "neste documento" nem "no trecho".
+  - 80% dos tokens da resposta e 90% dos da evidência estão no chunk.
+  - A resposta aparece **em sequência** no chunk, depois da normalização (`exigir_resposta_literal`).
+  - A resposta não repete a pergunta e não há pergunta duplicada.
+- **Ida e volta** (`ida_volta`): o gerador responde a cada pergunta aprovada lendo o chunk. Fica o par em que essa resposta tem Token F1 ≥ 0,6 com a resposta do par.
+- **Piloto, rodada 1** (17/12, 50 chunks): o revisor achou 87/131 pares do Qwen3-8B corretos e úteis (66,4%; ANEEL 72%, CEMIG 57%). A meta é 85%.
+  - Erros: tabela sem cabeçalho (valor ambíguo), resposta parcial, pergunta sem a condição, premissa falsa e rótulo na resposta.
+  - Os filtros novos aplicados às saídas da rodada 1 deixam 77/118 bons (65,3%). O filtro literal tirou 10 pares bons e 3 ruins, porque o gerador corrige a ligadura quebrada do PDF e põe a unidade do cabeçalho na resposta. A limpeza corrigiu 7 respostas não enxutas.
+  - A rodada 2 (prompt v2 + contexto de tabela + ida e volta) ainda não rodou: a GPU estava fora em 18/12.
 - **Volume atual:** <N pares treino / M validação>
 
 ## Validação local

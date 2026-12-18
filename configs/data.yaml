@@ -56,3 +56,4 @@ chunk:
   max_chars: 2000            # ~500 tokens: cabe com folga no prompt do gerador e dá 2 a 4 perguntas
   min_chars: 200             # resto menor que isso junta no chunk anterior (pode passar do max em até isso)
   corte_preferido: 0.5       # já com essa fração do max, corta antes de um título ou "Art. N"
+  contexto_tabela: 0.2       # chunk que começa no meio de uma tabela leva título + cabeçalho, até 20% do max (rodada 2)
