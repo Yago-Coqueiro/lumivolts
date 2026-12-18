@@ -90,6 +90,7 @@ Esse é o ponto que mais pesa na nota.
   - A resposta não repete a pergunta e não há pergunta duplicada.
 - **Ida e volta** (`ida_volta`): o gerador responde a cada pergunta aprovada lendo o chunk. Fica o par em que essa resposta tem Token F1 ≥ 0,6 com a resposta do par.
 - **Piloto, rodada 1** (17/12, 50 chunks): o revisor achou 87/131 pares do Qwen3-8B corretos e úteis (66,4%; ANEEL 72%, CEMIG 57%). A meta é 85%.
+- **Piloto, rodada 2** (18/12, mesmos 50 chunks, prompt v2 + contexto de tabela + filtros novos): 111 pares filtrados, 77 corretos e úteis (69,4%). Depois da ida e volta (F1 ≥ 0,6) ficaram 66, 50 bons (75,8%; ANEEL 71%, CEMIG 83%). A ida e volta tirou 27 bons e 18 ruins. Erros que sobram: tabela com várias colunas de mesmo nome (a extração perde a 2ª linha do cabeçalho, ex.: TUSD R$/kW, TUSD R$/MWh, TE), lista cortada, pergunta vaga, premissa errada.
   - Erros: tabela sem cabeçalho (valor ambíguo), resposta parcial, pergunta sem a condição, premissa falsa e rótulo na resposta.
   - Os filtros novos aplicados às saídas da rodada 1 deixam 77/118 bons (65,3%). O filtro literal tirou 10 pares bons e 3 ruins, porque o gerador corrige a ligadura quebrada do PDF e põe a unidade do cabeçalho na resposta. A limpeza corrigiu 7 respostas não enxutas.
   - A rodada 2 (prompt v2 + contexto de tabela + ida e volta) ainda não rodou: a GPU estava fora em 18/12.
