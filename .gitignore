@@ -37,3 +37,4 @@ scripts/vm/env.sh
 !.claude/agents/
 .claude/settings.local.json
 .pytest_cache/
+escala_kit.zip

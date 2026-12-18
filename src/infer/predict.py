@@ -39,6 +39,34 @@ def gerar(model: Any, tok: Any, msgs: list[dict[str, str]], max_new_tokens: int,
     return tok.decode(novos, skip_special_tokens=True), int(novos.numel()), parou
 
 
+def gerar_lote(model: Any, tok: Any, lista: list[list[dict[str, str]]], max_new_tokens: int,
+               stop_ids: list[int], device: str) -> list[tuple[str, int, bool]]:
+    """Como `gerar`, para várias conversas de uma vez (padding à esquerda). Greedy em lote pode diferir de
+    `gerar` em poucos tokens por causa do arredondamento em bf16; o resto é igual."""
+    import torch
+    textos = [tok.apply_chat_template(m, add_generation_prompt=True, tokenize=False, enable_thinking=False)
+              for m in lista]
+    if tok.pad_token is None:  # só para montar o lote; a máscara de atenção ignora o pad
+        tok.pad_token = tok.convert_ids_to_tokens(stop_ids[0])
+    lado = tok.padding_side
+    tok.padding_side = "left"
+    try:
+        enc = tok(textos, return_tensors="pt", padding=True, add_special_tokens=False)
+    finally:
+        tok.padding_side = lado
+    enc = {k: v.to(device) for k, v in enc.items() if k != "token_type_ids"}
+    with torch.inference_mode():
+        out = model.generate(**enc, max_new_tokens=max_new_tokens, do_sample=False, eos_token_id=stop_ids,
+                             pad_token_id=stop_ids[0])
+    novos = out[:, enc["input_ids"].shape[1]:].tolist()
+    saida = []
+    for linha in novos:
+        fim = next((i for i, t in enumerate(linha) if t in stop_ids), None)
+        corte = linha if fim is None else linha[: fim + 1]  # o resto é pad de quem acabou antes
+        saida.append((tok.decode(corte, skip_special_tokens=True), len(corte), fim is not None))
+    return saida
+
+
 def ids_de_parada(tok: Any, nomes: list[str]) -> list[int]:
     ids = []
     for n in nomes:

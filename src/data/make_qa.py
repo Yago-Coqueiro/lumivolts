@@ -5,11 +5,16 @@
   python -m src.data.make_qa --config configs/qa.yaml gerar --gerador lumi --limit 2    # na VM
   python -m src.data.make_qa --config configs/qa.yaml filtrar --gerador lumi            # sem GPU
   python -m src.data.make_qa --config configs/qa.yaml conferir --gerador qwen3-8b       # na VM: ida e volta
+  python -m src.data.make_qa --config configs/qa.yaml escala                  # chunks da Etapa D (sem GPU)
+  python -m src.data.make_qa --config configs/qa.yaml gerar --gerador qwen3-8b --conjunto escala --limit 64
+  python -m src.data.make_qa --config configs/qa.yaml split --gerador qwen3-8b --conjunto escala   # sem GPU
 
 `gerar` grava uma linha por chunk em qa_raw_<gerador>.jsonl e retoma de onde parou. `filtrar` lê esse
 arquivo, aplica os filtros de configs/qa.yaml e grava qa_<gerador>.jsonl (aprovados) e as contagens.
 `conferir` faz o gerador responder cada pergunta aprovada lendo o chunk e grava qa_<gerador>_conferido.jsonl
 só com os pares em que a resposta dele bate com a do par (Token F1 >= ida_volta.min_f1).
+`--conjunto escala` usa os chunks e a pasta de escala.* (Etapa D); `lote` gera várias conversas por vez.
+`split` separa os pares conferidos em treino e validação por documento (ninguém aparece nos dois).
 O modelo vem do cache do Hugging Face; nenhum token é lido.
 """
 
@@ -54,6 +59,31 @@ def ler_jsonl(caminho: Path) -> Iterator[dict]:
     )  # gerar e conferir retomam de arquivos que podem ter caído no meio
 
 
+def elegivel(c: dict, p: dict) -> bool:
+    """Chunk grande o bastante e que não é só assinatura ou rodapé de autenticação."""
+    return c["n_chars"] >= p["min_chars"] and not any(
+        s in c["texto"] for s in p["pular_se_contem"]
+    )
+
+
+def selecionar_escala(chunks: list[dict], cfg: dict) -> list[dict]:
+    """Todos os chunks elegíveis em ordem aleatória (seed): qualquer começo da lista é uma amostra de
+    todo o corpus, então um job cortado no meio ainda deixa um conjunto representativo."""
+    bons = [c for c in chunks if elegivel(c, cfg["piloto"])]
+    random.Random(cfg["seed"]).shuffle(bons)
+    return bons
+
+
+def ordenar_para_lote(chunks: list[dict], janela: int) -> list[dict]:
+    """Ordena por tamanho dentro de janelas de `janela` chunks: o lote tem menos padding e a ordem
+    aleatória do conjunto se mantém de janela em janela."""
+    return [
+        c
+        for i in range(0, len(chunks), janela)
+        for c in sorted(chunks[i : i + janela], key=lambda c: c["n_chars"])
+    ]
+
+
 def selecionar_piloto(chunks: list[dict], cfg: dict) -> list[dict]:
     p = cfg["piloto"]
     rng = random.Random(cfg["seed"])
@@ -62,9 +92,7 @@ def selecionar_piloto(chunks: list[dict], cfg: dict) -> list[dict]:
         bons = [
             c
             for c in chunks
-            if f"{c['fonte']}/{c['formato']}" == grupo
-            and c["n_chars"] >= p["min_chars"]
-            and not any(s in c["texto"] for s in p["pular_se_contem"])
+            if f"{c['fonte']}/{c['formato']}" == grupo and elegivel(c, p)
         ]
         if len(bons) < n:
             raise ValueError(
@@ -398,6 +426,49 @@ def carregar_gerador(
     return model, tok, ids_de_parada(tok, g["stop_tokens"])
 
 
+def gerar_varios(
+    model: Any,
+    tok: Any,
+    conversas: list[list[dict[str, str]]],
+    max_new_tokens: int,
+    stop: list[int],
+    device: str,
+    ids: list[str],
+) -> list[tuple[str, int, bool] | None]:
+    """Um lote de uma vez; se o lote falhar (ex.: falta de memória num lote de chunks longos), refaz um
+    por um. Quem falhar sozinho volta como None e fica para a retomada."""
+    from src.infer.predict import gerar as gerar_um
+    from src.infer.predict import gerar_lote
+
+    if len(conversas) > 1:
+        try:
+            return list(gerar_lote(model, tok, conversas, max_new_tokens, stop, device))
+        except Exception as exc:  # noqa: BLE001
+            log.warning(
+                "lote de %d falhou (%s: %s); refazendo um por um",
+                len(conversas),
+                type(exc).__name__,
+                exc,
+            )
+            _liberar_memoria()
+    saida: list[tuple[str, int, bool] | None] = []
+    for msgs, i in zip(conversas, ids, strict=True):
+        try:
+            saida.append(gerar_um(model, tok, msgs, max_new_tokens, stop, device))
+        except Exception as exc:  # noqa: BLE001 — um item ruim não derruba os outros
+            log.error("%s falhou: %s: %s", i, type(exc).__name__, exc)
+            _liberar_memoria()
+            saida.append(None)
+    return saida
+
+
+def _liberar_memoria() -> None:
+    import torch
+
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+
+
 def conferir(
     cfg: dict,
     nome: str,
@@ -407,8 +478,6 @@ def conferir(
     snapshot: str | None,
 ) -> tuple[list[dict], dict[str, Any]]:
     """Respostas de ida e volta, uma linha por par em `parcial` (retoma de onde parou)."""
-    from src.infer.predict import gerar as gerar_um
-
     feitas = (
         {r["id"]: r["volta"] for r in ler_jsonl(parcial)} if parcial.exists() else {}
     )
@@ -423,33 +492,36 @@ def conferir(
     if faltam:
         model, tok, stop = carregar_gerador(cfg, nome, snapshot)
         parcial.parent.mkdir(parents=True, exist_ok=True)
+        n_lote = int(cfg.get("lote", 1))
+        feitos_agora = 0
         with parcial.open("a", encoding="utf-8") as fp:
-            for i, par in enumerate(faltam, 1):
+            for k in range(0, len(faltam), n_lote):
+                lote = faltam[k : k + n_lote]
                 t = time.perf_counter()
-                try:
-                    txt, n, _ = gerar_um(
-                        model,
-                        tok,
-                        mensagens_ida_volta(par, chunks[par["chunk_id"]], cfg),
-                        cfg["ida_volta"]["max_new_tokens"],
-                        stop,
-                        cfg["device"],
-                    )
-                except Exception as exc:  # noqa: BLE001 — sem gravar: a retomada tenta de novo
-                    log.error("%s falhou: %s: %s", par["id"], type(exc).__name__, exc)
-                    continue
-                feitas[par["id"]] = txt
-                fp.write(
-                    json.dumps({"id": par["id"], "volta": txt}, ensure_ascii=False)
-                    + "\n"
+                res = gerar_varios(
+                    model,
+                    tok,
+                    [mensagens_ida_volta(p, chunks[p["chunk_id"]], cfg) for p in lote],
+                    cfg["ida_volta"]["max_new_tokens"],
+                    stop,
+                    cfg["device"],
+                    [p["id"] for p in lote],
                 )
+                for par, r in zip(lote, res, strict=True):
+                    if r is None:
+                        continue
+                    feitas[par["id"]] = r[0]
+                    fp.write(
+                        json.dumps({"id": par["id"], "volta": r[0]}, ensure_ascii=False)
+                        + "\n"
+                    )
+                    feitos_agora += 1
                 fp.flush()
                 log.info(
-                    "%d/%d %s: %d tokens em %.1f s",
-                    i,
+                    "%d/%d pares (lote de %d em %.1f s)",
+                    feitos_agora,
                     len(faltam),
-                    par["id"],
-                    n,
+                    len(lote),
                     time.perf_counter() - t,
                 )
     respondidos = [
@@ -463,8 +535,6 @@ def conferir(
 def gerar(
     cfg: dict, nome: str, chunks: list[dict], saida: Path, snapshot: str | None
 ) -> None:
-    from src.infer.predict import gerar as gerar_um
-
     feitos = {r["chunk_id"] for r in ler_jsonl(saida)} if saida.exists() else set()
     faltam = [c for c in chunks if c["id"] not in feitos]
     log.info(
@@ -476,42 +546,90 @@ def gerar(
     )
     if not faltam:
         return
+    n_lote = int(cfg.get("lote", 1))
+    if n_lote > 1:
+        faltam = ordenar_para_lote(faltam, int(cfg.get("janela_ordem", 256)))
     model, tok, stop = carregar_gerador(cfg, nome, snapshot)
     saida.parent.mkdir(parents=True, exist_ok=True)
+    feitos_agora, t0 = 0, time.perf_counter()
     with saida.open("a", encoding="utf-8") as fp:
-        for i, c in enumerate(faltam, 1):
+        for k in range(0, len(faltam), n_lote):
+            lote = faltam[k : k + n_lote]
             t = time.perf_counter()
-            try:
-                txt, n, parou = gerar_um(
-                    model,
-                    tok,
-                    mensagens(c, cfg),
-                    cfg["max_new_tokens"],
-                    stop,
-                    cfg["device"],
-                )
-            except Exception as exc:  # noqa: BLE001 — um chunk ruim não derruba os outros
-                log.error("%s falhou: %s: %s", c["id"], type(exc).__name__, exc)
-                continue
-            r = {
-                "chunk_id": c["id"],
-                "gerador": nome,
-                "saida": txt,
-                "tokens": n,
-                "parou": parou,
-                "s": round(time.perf_counter() - t, 1),
-            }
-            fp.write(json.dumps(r, ensure_ascii=False) + "\n")
-            fp.flush()
-            log.info(
-                "%d/%d %s: %d tokens em %.1f s%s",
-                i,
-                len(faltam),
-                c["id"],
-                n,
-                r["s"],
-                "" if parou else " (cortado)",
+            res = gerar_varios(
+                model,
+                tok,
+                [mensagens(c, cfg) for c in lote],
+                cfg["max_new_tokens"],
+                stop,
+                cfg["device"],
+                [c["id"] for c in lote],
             )
+            s_lote = round(time.perf_counter() - t, 1)
+            for c, r in zip(lote, res, strict=True):
+                if r is None:
+                    continue
+                txt, n, parou = r
+                linha = {
+                    "chunk_id": c["id"],
+                    "gerador": nome,
+                    "saida": txt,
+                    "tokens": n,
+                    "parou": parou,
+                    "s": s_lote,
+                }
+                fp.write(json.dumps(linha, ensure_ascii=False) + "\n")
+                feitos_agora += 1
+            fp.flush()
+            ritmo = (time.perf_counter() - t0) / max(feitos_agora, 1)
+            log.info(
+                "%d/%d chunks (lote de %d em %.1f s; %.1f s/chunk; faltam ~%.0f min)",
+                feitos_agora,
+                len(faltam),
+                len(lote),
+                s_lote,
+                ritmo,
+                ritmo * (len(faltam) - feitos_agora) / 60,
+            )
+
+
+# ---------- split ----------
+
+
+def dividir_por_documento(
+    pares: list[dict], frac_val: float, seed: int
+) -> tuple[list[dict], list[dict]]:
+    """~frac_val dos documentos de cada fonte vão inteiros para a validação; nenhum documento fica nos
+    dois lados (pergunta do mesmo documento no treino vazaria a resposta)."""
+    rng = random.Random(seed)
+    val_docs: set[str] = set()
+    for fonte in sorted({p["fonte"] for p in pares}):
+        docs = sorted({p["doc_id"] for p in pares if p["fonte"] == fonte})
+        rng.shuffle(docs)
+        val_docs.update(docs[: max(1, round(len(docs) * frac_val))])
+    treino = [p for p in pares if p["doc_id"] not in val_docs]
+    val = [p for p in pares if p["doc_id"] in val_docs]
+    return treino, val
+
+
+CAMPOS_SPLIT = ("id", "pergunta", "resposta", "doc_id", "chunk_id", "fonte")
+
+
+def stats_split(treino: list[dict], val: list[dict]) -> dict[str, Any]:
+    def lado(ps: list[dict]) -> dict[str, Any]:
+        palavras = sorted(len(p["resposta"].split()) for p in ps)
+        return {
+            "pares": len(ps),
+            "documentos": len({p["doc_id"] for p in ps}),
+            "por_fonte": dict(collections.Counter(p["fonte"] for p in ps)),
+            "palavras_resposta_mediana": palavras[len(palavras) // 2] if ps else 0,
+            "palavras_resposta_hist": dict(
+                sorted(collections.Counter(min(n, 16) for n in palavras).items())
+            ),
+        }
+
+    comuns = {p["doc_id"] for p in treino} & {p["doc_id"] for p in val}
+    return {"treino": lado(treino), "val": lado(val), "docs_nos_dois": len(comuns)}
 
 
 # ---------- CLI ----------
@@ -528,16 +646,31 @@ def main(argv: list[str] | None = None) -> int:
     )
     ap.add_argument("--config", required=True, type=Path)
     ap.add_argument(
-        "etapa", choices=["piloto", "prompt", "gerar", "filtrar", "conferir"]
+        "etapa",
+        choices=["piloto", "escala", "prompt", "gerar", "filtrar", "conferir", "split"],
+    )
+    ap.add_argument(
+        "--conjunto",
+        choices=["piloto", "escala"],
+        default="piloto",
+        help="chunks do piloto (padrão) ou da escala (Etapa D)",
     )
     ap.add_argument("--gerador", help="nome em configs/qa.yaml (geradores)")
-    ap.add_argument("--limit", type=int, help="só os N primeiros chunks do piloto")
+    ap.add_argument("--limit", type=int, help="só os N primeiros chunks do conjunto")
+    ap.add_argument(
+        "--lote", type=int, help="sobrepõe `lote` da config (teste de velocidade)"
+    )
     ap.add_argument(
         "--snapshot", help="pasta local do modelo (padrão: cache do Hugging Face)"
     )
     a = ap.parse_args(argv)
     cfg = yaml.safe_load(a.config.read_text(encoding="utf-8"))
     piloto = Path(cfg["piloto_chunks"])
+    if a.lote:
+        cfg["lote"] = a.lote
+    if a.conjunto == "escala":
+        piloto = Path(cfg["escala"]["chunks"])
+        cfg["saida_dir"] = cfg["escala"]["saida_dir"]
 
     if a.etapa == "piloto":
         escolhidos = selecionar_piloto(list(ler_jsonl(Path(cfg["chunks"]))), cfg)
@@ -546,6 +679,20 @@ def main(argv: list[str] | None = None) -> int:
             "%d chunks do piloto → %s: %s",
             len(escolhidos),
             piloto,
+            dict(
+                collections.Counter(f"{c['fonte']}/{c['formato']}" for c in escolhidos)
+            ),
+        )
+        return 0
+
+    if a.etapa == "escala":
+        escolhidos = selecionar_escala(list(ler_jsonl(Path(cfg["chunks"]))), cfg)
+        gravar_jsonl(Path(cfg["escala"]["chunks"]), escolhidos)
+        log.info(
+            "%d chunks da escala (ordem aleatória, seed %d) → %s: %s",
+            len(escolhidos),
+            cfg["seed"],
+            cfg["escala"]["chunks"],
             dict(
                 collections.Counter(f"{c['fonte']}/{c['formato']}" for c in escolhidos)
             ),
@@ -567,6 +714,23 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     por_id = {c["id"]: c for c in chunks}
     base = Path(cfg["saida_dir"]) / f"qa_{a.gerador}{sufixo}"
+    if a.etapa == "split":
+        sp = cfg["split"]
+        pares = list(ler_jsonl(base.with_name(base.name + "_conferido.jsonl")))
+        treino, val = dividir_por_documento(pares, sp["frac_val_docs"], cfg["seed"])
+
+        def so(ps: list[dict]) -> list[dict]:
+            return [{k: p[k] for k in CAMPOS_SPLIT} for p in ps]
+
+        gravar_jsonl(Path(sp["train"]), so(treino))
+        gravar_jsonl(Path(sp["val"]), so(val))
+        st = stats_split(treino, val)
+        gravar_atomico(
+            Path(sp["train"]).with_name("qa_split_stats.json"),
+            json.dumps(st, ensure_ascii=False, indent=2) + "\n",
+        )
+        log.info("split: %s", json.dumps(st, ensure_ascii=False))
+        return 0
     if a.etapa == "conferir":
         pares = list(ler_jsonl(base.with_suffix(".jsonl")))
         parcial = base.with_name(base.name + "_ida_volta.parcial.jsonl")

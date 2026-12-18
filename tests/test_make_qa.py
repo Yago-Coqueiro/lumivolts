@@ -361,3 +361,74 @@ def test_conferir_pares_segue_quando_um_par_falha():
 
     mantidos, stats = mq.conferir_pares(pares, {CHUNK["id"]: CHUNK}, CFG, responder)
     assert [m["id"] for m in mantidos] == ["b"] and stats["falhas"] == 1
+
+
+def _chunks(n):
+    return [
+        {
+            "id": f"d{i % 7}#{i}",
+            "doc_id": f"d{i % 7}",
+            "fonte": "aneel" if i % 2 else "cemig",
+            "formato": "json",
+            "n_chars": 400 + (i * 37) % 900,
+            "texto": "x" * 400,
+        }
+        for i in range(n)
+    ]
+
+
+def test_selecionar_escala_e_ordenar_para_lote():
+    cs = _chunks(40) + [{**_chunks(1)[0], "id": "curto", "n_chars": 10}]
+    a = mq.selecionar_escala(cs, CFG)
+    assert a == mq.selecionar_escala(cs, CFG)  # seed fixa
+    assert {c["id"] for c in a} == {c["id"] for c in cs} - {"curto"}
+    o = mq.ordenar_para_lote(a, 8)
+    assert sorted(c["id"] for c in o) == sorted(c["id"] for c in a)
+    for k in range(0, len(o), 8):  # mesma janela, ordenada por tamanho
+        assert {c["id"] for c in o[k : k + 8]} == {c["id"] for c in a[k : k + 8]}
+        assert [c["n_chars"] for c in o[k : k + 8]] == sorted(
+            c["n_chars"] for c in o[k : k + 8]
+        )
+
+
+def test_dividir_por_documento_sem_vazamento():
+    pares = [
+        {
+            "id": f"p{i}",
+            "doc_id": f"{f}{i % 20}",
+            "fonte": f,
+            "pergunta": "?",
+            "resposta": "r s",
+            "chunk_id": "c",
+        }
+        for f in ("aneel", "cemig")
+        for i in range(200)
+    ]
+    tr, va = mq.dividir_por_documento(pares, 0.1, 42)
+    assert (tr, va) == mq.dividir_por_documento(pares, 0.1, 42)
+    assert not {p["doc_id"] for p in tr} & {p["doc_id"] for p in va}
+    assert len(tr) + len(va) == len(pares)
+    for f in ("aneel", "cemig"):  # 10% dos 20 documentos de cada fonte
+        assert len({p["doc_id"] for p in va if p["fonte"] == f}) == 2
+    st = mq.stats_split(tr, va)
+    assert st["docs_nos_dois"] == 0 and st["val"]["pares"] == len(va)
+
+
+def test_gerar_varios_refaz_um_por_um_quando_o_lote_falha(monkeypatch):
+    import src.infer.predict as pr
+
+    def lote_quebra(*a, **k):
+        raise RuntimeError("CUDA out of memory")
+
+    def um(model, tok, msgs, *a):
+        if msgs == "ruim":
+            raise RuntimeError("OOM de novo")
+        return (msgs.upper(), 1, True)
+
+    monkeypatch.setattr(pr, "gerar_lote", lote_quebra)
+    monkeypatch.setattr(pr, "gerar", um)
+    monkeypatch.setattr(mq, "_liberar_memoria", lambda: None)
+    res = mq.gerar_varios(
+        None, None, ["a", "ruim", "b"], 8, [0], "cpu", ["1", "2", "3"]
+    )
+    assert res == [("A", 1, True), None, ("B", 1, True)]

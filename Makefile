@@ -1,7 +1,7 @@
 # Alvos do projeto. Kit da VM: scripts/vm/README.md
 PY ?= .venv/bin/python
 
-.PHONY: vm-kit vm-check vm-test infer-kit qa-kit test
+.PHONY: vm-kit vm-check vm-test infer-kit qa-kit escala-kit test
 
 vm-kit:            ## gera vm_kit.zip para subir na VM pelo JupyterLab
 	python3 scripts/vm/make_kit.py
@@ -31,6 +31,10 @@ infer-kit:         ## infer_kit.zip para a VM: src/, configs/infer.yaml e data/r
 qa-kit:            ## qa_kit.zip para a VM: src/, configs/qa.yaml, chunks do piloto (fora do git) e scripts do piloto
 	@test -f data/interim/qa_piloto_chunks.jsonl || { echo "falta data/interim/qa_piloto_chunks.jsonl (make_qa piloto)"; exit 1; }
 	@python3 -c "import zipfile, pathlib as P; fs = sorted(p for p in P.Path('src').rglob('*.py') if '__pycache__' not in p.parts) + [P.Path(x) for x in ('configs/qa.yaml', 'data/interim/qa_piloto_chunks.jsonl', 'scripts/qa/piloto_vm.sh', 'scripts/vm/vmlib.py')]; z = zipfile.ZipFile('qa_kit.zip', 'w', zipfile.ZIP_DEFLATED); [z.write(f) for f in fs]; z.close(); print(f'qa_kit.zip: {len(fs)} arquivos')"
+
+escala-kit:        ## escala_kit.zip para a VM (Etapa D): src/, configs/qa.yaml, chunks da escala (fora do git) e o script
+	@test -f data/interim/qa_escala_chunks.jsonl || { echo "falta data/interim/qa_escala_chunks.jsonl (make_qa escala)"; exit 1; }
+	@python3 -c "import zipfile, pathlib as P; fs = sorted(p for p in P.Path('src').rglob('*.py') if '__pycache__' not in p.parts) + [P.Path(x) for x in ('configs/qa.yaml', 'data/interim/qa_escala_chunks.jsonl', 'scripts/qa/escala_vm.sh', 'scripts/vm/vmlib.py')]; z = zipfile.ZipFile('escala_kit.zip', 'w', zipfile.ZIP_DEFLATED); [z.write(f) for f in fs]; z.close(); print(f'escala_kit.zip: {len(fs)} arquivos')"
 
 test:              ## testes sem GPU (métrica, inferência e kit da VM)
 	PYTHONDONTWRITEBYTECODE=1 $(PY) -m pytest -q -p no:cacheprovider tests/

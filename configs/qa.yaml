@@ -23,6 +23,17 @@ geradores:
 device: cuda
 dtype: bfloat16
 max_new_tokens: 450                     # 3 pares em JSON cabem em ~300 tokens
+lote: 8                                 # conversas por chamada do generate (Etapa D; 1 = uma por vez, como no piloto)
+janela_ordem: 256                       # com lote > 1, ordena por tamanho dentro de janelas de 256 chunks (menos padding)
+
+escala:                                 # Etapa D: todos os chunks elegíveis (regras de piloto.min_chars e pular_se_contem)
+  chunks: data/interim/qa_escala_chunks.jsonl   # ordem aleatória (seed): um job cortado no meio ainda é amostra do corpus
+  saida_dir: data/interim/escala
+
+split:                                  # pares conferidos (ida e volta) → treino e validação, por documento
+  frac_val_docs: 0.1                    # ~10% dos documentos de cada fonte vão inteiros para a validação
+  train: data/processed/qa_train.jsonl
+  val: data/processed/qa_val.jsonl
 perguntas_por_chunk: 3
 
 prompt:

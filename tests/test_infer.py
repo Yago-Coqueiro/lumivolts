@@ -57,3 +57,20 @@ def test_ler_test_com_bom_e_duplicado(tmp_path):
     f.write_text("id,question\ndev-0001,A\ndev-0001,B\n", encoding="utf-8")
     with pytest.raises(ValueError, match="duplicados"):
         ler_test(f)
+
+
+def test_gerar_lote_igual_a_um_por_vez(modelo_mini):
+    # em float32 o lote com padding à esquerda dá o mesmo texto que uma conversa por vez
+    from src.infer.predict import gerar, gerar_lote, ids_de_parada
+    from src.model.load import carregar
+
+    model, tok, _ = carregar(modelo_mini, device="cpu", dtype="float32")
+    stop = ids_de_parada(tok, ["<|im_end|>"])
+    conversas = [
+        [{"role": "user", "content": "Qual é o prazo?"}],
+        [{"role": "system", "content": "Responda curto."},
+         {"role": "user", "content": "Segundo o Despacho nº 3673/2026, qual é a tarifa TUSD do subgrupo B1?"}],
+        [{"role": "user", "content": "Oi"}],
+    ]
+    um_a_um = [gerar(model, tok, m, 12, stop, "cpu") for m in conversas]
+    assert gerar_lote(model, tok, conversas, 12, stop, "cpu") == um_a_um
