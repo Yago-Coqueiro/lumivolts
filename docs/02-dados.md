@@ -69,7 +69,7 @@ Em `data/raw/`, extraído do zip com `zipfile`. As pastas vêm aninhadas assim d
 - Já com metade do tamanho, o chunk fecha antes de um título Markdown, "Art. N", capítulo ou seção. `secao` guarda o último título visto, para a pergunta poder citar a seção.
 - Resto com menos de 200 caracteres junta no chunk anterior.
 - Tabela (linhas com `|`): o chunk que começa no meio dela leva no começo o título da tabela e a linha de cabeçalho, no campo `contexto`, dentro de 20% do tamanho (`contexto_tabela`). Sem isso o gerador não sabe o que é cada coluna (piloto, rodada 1).
-- v2 (18/12): 7.772 chunks de 900 documentos, 0 acima do limite e 695 com contexto de tabela (tabela colada em outra tabela tem cabeçalho próprio). Mediana de 1.362 (atos) a 1.693 (anexos PDF) caracteres na v1, de 17/12.
+- v2 (18/12): 7.772 chunks de 900 documentos, 0 acima do limite e 696 com contexto de tabela (tabela colada em outra tabela tem cabeçalho próprio). Cabeçalho de várias linhas (colspan/rowspan) vira uma linha só, coluna a coluna ("TARIFAS DE APLICAÇÃO TUSD R$/kW"); se não couber no orçamento, vai só a 1ª linha. Isso muda o contexto de 110 chunks em 26 documentos. Mediana de 1.362 (atos) a 1.693 (anexos PDF) caracteres na v1, de 17/12.
 - Problemas conhecidos: chunks de assinatura do SEI ("Documento assinado eletronicamente…", 200 chunks citam isso) não dão boas perguntas; o filtro fica para o gerador (Etapa C). 14 dos 210 PDFs da ANEEL (6,7%) têm a ligadura "ti" trocada por `G`, `=` ou `4` ("Norma=va", "Administra4vo", "úlGmos"). É um problema da extração (MVP 3), ainda não corrigido.
 
 ## Geração de pares P&R

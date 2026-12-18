@@ -166,3 +166,49 @@ def test_tabela_seguida_de_outra_tabela_tem_cabecalho_proprio():
         if _corpo(c).startswith("| B"):
             assert c["contexto"].startswith("| CLASSE | TUSD |")
     assert any(_corpo(c).startswith("| Etapa") for c in cs)
+
+
+def test_cabecalho_de_varias_linhas_vem_inteiro():
+    # como sai da extração: rowspan/colspan repetem o texto; a 2ª e a 3ª linha do cabeçalho vêm
+    # depois do "| --- |" e dizem o que cada coluna é (TUSD ou TE, R$/kW ou R$/MWh)
+    cab = (
+        "| SUBGRUPO | POSTO | APLICAÇÃO | APLICAÇÃO | APLICAÇÃO |\n"
+        "| --- | --- | --- | --- | --- |\n"
+        "| SUBGRUPO | POSTO | TUSD | TUSD | TE |\n"
+        "| SUBGRUPO | POSTO | R$/kW | R$/MWh | R$/MWh |"
+    )
+    corpo = "\n".join(f"| A{i} | P | {i},71 | 122,08 | 278,50 |" for i in range(40))
+    fundido = (
+        "| SUBGRUPO | POSTO | APLICAÇÃO TUSD R$/kW | APLICAÇÃO TUSD R$/MWh | APLICAÇÃO TE R$/MWh |\n"
+        "| --- | --- | --- | --- | --- |"
+    )
+    assert ch.cabecalho_de(cab + "\n" + corpo) == fundido
+    cs = ch.chunks_do_doc(
+        _doc("TABELA 1 - TARIFAS\n\n" + cab + "\n" + corpo), _cfg(maximo=700)
+    )
+    meio = [c for c in cs if _corpo(c).startswith("| A") and "#0" not in c["id"]]
+    assert meio and all(fundido in c["contexto"] for c in meio)
+    assert all(len(c["texto"]) <= 700 for c in cs)
+
+
+def test_cabecalho_nao_engole_linha_de_dados():
+    cab = "| CLASSE | TUSD |\n| --- | --- |"
+    assert ch.cabecalho_de(cab + "\n| B1 | 460,32 |\n| B2 | 300,00 |") == cab
+    # 1ª célula vazia e sem número: continuação do cabeçalho (rowspan não repetido)
+    cab2 = "| CLASSE | TARIFA | TARIFA |\n| --- | --- | --- |\n|  | TUSD | TE |"
+    assert ch.cabecalho_de(cab2 + "\n| B1 | 460,32 | 24,10 |") == (
+        "| CLASSE | TARIFA TUSD | TARIFA TE |\n| --- | --- | --- |"
+    )
+    # sem número, mas a 1ª célula é um dado: não é cabeçalho
+    cab3 = "| NOME | FUNÇÃO |\n| --- | --- |"
+    assert ch.cabecalho_de(cab3 + "\n| Ana | Relatora |") == cab3
+
+
+def test_contexto_usa_cabecalho_simples_quando_o_fundido_nao_cabe():
+    fundido = "| A | B LONGO DEMAIS PARA O ORÇAMENTO DESTE TESTE |\n| --- | --- |"
+    simples = "| A | B |\n| --- | --- |"
+    assert (
+        ch.contexto_de("Tabela 1", [fundido, simples], 40) == "Tabela 1\n\n" + simples
+    )
+    assert ch.contexto_de("Tabela 1", [fundido, simples], 10) == ""
+    assert ch.contexto_de(None, [fundido, simples], 200) == fundido

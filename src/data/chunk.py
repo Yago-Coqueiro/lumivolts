@@ -49,8 +49,62 @@ def eh_tabela(bloco: str) -> bool:
     return bool(linhas) and all(ln.startswith("|") or " | " in ln for ln in linhas)
 
 
+CABECALHO_EXTRA_MAX = (
+    3  # linhas de cabeçalho depois do "| --- |" (tabela com colspan/rowspan)
+)
+
+
+def _celulas(linha: str) -> list[str]:
+    return [c.strip() for c in linha.strip().strip("|").split("|")]
+
+
+def continua_cabecalho(linha: str, primeira: str) -> bool:
+    """Linha depois do "| --- |" que ainda é cabeçalho: a extração repete o texto do rowspan, então a
+    1ª célula é igual à do cabeçalho; ou a 1ª célula vem vazia e não há número na linha."""
+    if not linha.startswith("|"):
+        return False
+    cel, cab = _celulas(linha), _celulas(primeira)
+    return cel[0] == cab[0] != "" or (cel[0] == "" and not re.search(r"\d", linha))
+
+
 def cabecalho_de(bloco: str) -> str:
-    """Primeira linha da tabela; na Markdown, junto com a linha "| --- |" que vem logo depois."""
+    """Primeira linha da tabela; na Markdown, com a linha "| --- |" e as linhas de cabeçalho seguintes
+    (TUSD/TE, unidades), que dizem o que é cada coluna quando o cabeçalho tem mais de uma linha."""
+    linhas = bloco.strip().splitlines()
+    if not (
+        len(linhas) > 1
+        and linhas[0].startswith("|")
+        and SEPARADOR.match(linhas[1].strip())
+    ):
+        return linhas[0]
+    fim = 2
+    while (
+        fim < len(linhas)
+        and fim - 2 < CABECALHO_EXTRA_MAX
+        and continua_cabecalho(linhas[fim].strip(), linhas[0])
+    ):
+        fim += 1
+    if fim == 2:
+        return "\n".join(linhas[:2])
+    return fundir_cabecalho([linhas[0], *linhas[2:fim]]) + "\n" + linhas[1]
+
+
+def fundir_cabecalho(linhas: list[str]) -> str:
+    """Várias linhas de cabeçalho → uma, coluna a coluna, sem repetir texto: "APLICAÇÃO TUSD R$/kW"."""
+    tabela = [_celulas(ln) for ln in linhas]
+    n = max(len(t) for t in tabela)
+    colunas = []
+    for j in range(n):
+        partes: list[str] = []
+        for t in tabela:
+            if j < len(t) and t[j] and t[j] not in partes:
+                partes.append(t[j])
+        colunas.append(" ".join(partes))
+    return "| " + " | ".join(colunas) + " |"
+
+
+def cabecalho_simples_de(bloco: str) -> str:
+    """Só a 1ª linha (com "| --- |" na Markdown): o cabeçalho de antes, para tabela larga demais."""
     linhas = bloco.strip().splitlines()
     if (
         len(linhas) > 1
@@ -70,11 +124,13 @@ def tem_cabecalho_proprio(bloco: str) -> bool:
     )
 
 
-def contexto_de(titulo: str | None, cabecalho: str, orcamento: int) -> str:
-    """Título + cabeçalho se couber no orçamento; senão só o cabeçalho; senão nada."""
-    for ctx in ([f"{titulo}\n\n{cabecalho}"] if titulo else []) + [cabecalho]:
-        if len(ctx) <= orcamento:
-            return ctx
+def contexto_de(titulo: str | None, cabecalhos: list[str], orcamento: int) -> str:
+    """Para cada cabeçalho, do mais informativo ao mais curto: título + cabeçalho se couber no
+    orçamento, senão só o cabeçalho. Nada coube: contexto vazio."""
+    for cab in dict.fromkeys(c for c in cabecalhos if c):
+        for ctx in ([f"{titulo}\n\n{cab}"] if titulo else []) + [cab]:
+            if len(ctx) <= orcamento:
+                return ctx
     return ""
 
 
@@ -157,7 +213,7 @@ def chunks_do_doc(doc: dict, cfg: dict) -> list[dict]:
     ctx_atual = ""
     anterior: str | None = None  # bloco antes da tabela: candidato a título dela
     tab_titulo: str | None = None
-    tab_cab = ""
+    tab_cabs: list[str] = []
     na_tabela = False
     for b in blocos(doc["texto"], maximo, orcamento):
         tabela = eh_tabela(b)
@@ -165,7 +221,8 @@ def chunks_do_doc(doc: dict, cfg: dict) -> list[dict]:
         nova_tabela = tabela and (not na_tabela or tem_cabecalho_proprio(b))
         continua = tabela and not nova_tabela
         if nova_tabela:
-            tab_cab = cabecalho_de(b)
+            # fundido (diz o que é cada coluna) e, se ele não couber, a 1ª linha da tabela
+            tab_cabs = [cabecalho_de(b), cabecalho_simples_de(b)]
             legenda = (
                 anterior and len(anterior) <= TITULO_MAX and LEGENDA.match(anterior)
             )
@@ -180,7 +237,7 @@ def chunks_do_doc(doc: dict, cfg: dict) -> list[dict]:
             secao = nova
         if not atual:
             secao_inicio = secao
-            ctx_atual = contexto_de(tab_titulo, tab_cab, orcamento) if continua else ""
+            ctx_atual = contexto_de(tab_titulo, tab_cabs, orcamento) if continua else ""
             if ctx_atual and len(ctx_atual) + 2 + len(b) > maximo:
                 ctx_atual = (
                     ""  # linha de tabela enorme: o limite vale mais que o contexto
