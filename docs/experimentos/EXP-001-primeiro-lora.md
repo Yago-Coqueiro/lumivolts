@@ -2,7 +2,7 @@
 
 - **Data:** 2026-12-20
 - **Autor:** Felipe (execução na VM pelo Claude)
-- **Status:** concluído na validação; Kaggle pendente (envio do Felipe)
+- **Status:** concluído
 
 ## Hipótese
 
@@ -35,7 +35,7 @@ ADAPTER=outputs/exp-001 bash scripts/eval/val_vm.sh
 | Revocação val | 0,2256 | 0,2481 |
 | Tamanho médio da resposta | 14,6 tokens | 5,9 tokens (6 de 469 cortadas em 64) |
 | Tempo de GPU | 1,34 s/pergunta | treino 1 h 45 min (1.058 passos, 5,9 s/passo com as avaliações); ~0,9 s/pergunta |
-| Kaggle público | 0,17510 | pendente: `submissions/exp-001_curto.csv` (sha `51e51b19`, 40/40, 5,6 palavras por resposta) |
+| Kaggle público | 0,17510 | **0,31003** (`submissions/exp-001_curto.csv`, sha `51e51b19`, 40/40, 5,6 palavras por resposta) |
 
 ## Análise
 
@@ -43,9 +43,9 @@ ADAPTER=outputs/exp-001 bash scripts/eval/val_vm.sh
 - Treino completo: train_loss 1,48; eval_loss (469 pares) 2,009 no passo 50 → 1,845 (300) → 1,747 (época 1, passo ~550) → 1,724 no fim. A queda fica lenta na 2ª época, sem subir: ainda não é overfit, mas a 2ª época rendeu pouco (1,747 → 1,724). RAM de pico 5,4 de 10 GB.
 - Token F1 +75% na validação (0,1377 → 0,2408), nas duas fontes. O ganho vem de responder curto (5,9 tokens contra 14,6) e do conteúdo: a precisão mais que dobrou.
 - Ressalva: os pares de treino e de validação vêm do mesmo gerador e do mesmo estilo de pergunta. A nota local mede bem o formato; o quanto disso chega às perguntas da organização só o Kaggle diz.
+- Kaggle 0,17510 → 0,31003 (+77%), o mesmo ganho relativo da validação (+75%). A validação local acompanhou o placar público nos dois experimentos e pode ser a régua do MVP 6.
 - Perguntas com F1 0 na CEMIG subiram de 112 para 137: o modelo responde curto e seguro, e quando erra o valor erra tudo.
 
 ## Próximo passo
 
-- Enviar `exp-001_curto.csv` no Kaggle (Felipe) e registrar a nota em `submissoes.md`.
 - MVP 6: olhar os erros por tipo (valor de tabela, lista, data) na validação; testar 1 época contra 2 e o resto do corpus (51%).
