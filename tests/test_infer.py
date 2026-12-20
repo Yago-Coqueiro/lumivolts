@@ -74,3 +74,21 @@ def test_gerar_lote_igual_a_um_por_vez(modelo_mini):
     ]
     um_a_um = [gerar(model, tok, m, 12, stop, "cpu") for m in conversas]
     assert gerar_lote(model, tok, conversas, 12, stop, "cpu") == um_a_um
+
+
+def test_checar_parcial_recusa_retomar_outra_rodada(tmp_path):
+    import json
+
+    from src.infer.predict import checar_parcial
+
+    parcial = tmp_path / "exp-001_curto.parcial.jsonl"
+    sig = {"adapter_sha256": "aaaa", "prompt": {"user": "{question}"}, "max_new_tokens": 64}
+    checar_parcial(parcial, sig)  # rodada nova: só grava a assinatura
+    assert json.loads((tmp_path / "exp-001_curto.assinatura.json").read_text()) == sig
+    parcial.write_text('{"id": "dev-0001", "answer": "x"}\n')
+    checar_parcial(parcial, sig)  # mesma rodada: retoma
+    with pytest.raises(SystemExit, match="adapter_sha256 mudou"):
+        checar_parcial(parcial, {**sig, "adapter_sha256": "bbbb"})  # adapter retreinado na mesma pasta
+    (tmp_path / "exp-001_curto.assinatura.json").unlink()
+    with pytest.raises(SystemExit, match="sem assinatura"):
+        checar_parcial(parcial, sig)  # parcial antigo, de antes da assinatura

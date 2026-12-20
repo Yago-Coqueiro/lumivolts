@@ -19,10 +19,28 @@ import time
 from pathlib import Path
 from typing import Any
 
+from src.data.extract import ler_parcial
+from src.eval.run import assinatura_da_rodada
 from src.infer.prompts import escolher, limpar, mensagens
 from src.infer.submission import escrever, ler_test, validar
 
 log = logging.getLogger("predict")
+
+
+def checar_parcial(parcial: Path, assinatura: dict) -> None:
+    """Grava a assinatura ao lado do parcial; recusa retomar respostas de outro adapter, prompt ou geração.
+
+    Sem isso, rodar de novo depois de retreinar no mesmo output_dir devolveria o CSV do adapter antigo.
+    """
+    arq = parcial.with_name(parcial.name.replace(".parcial.jsonl", ".assinatura.json"))
+    if parcial.exists():
+        antiga = json.loads(arq.read_text(encoding="utf-8")) if arq.exists() else None
+        if antiga != assinatura:
+            difere = "sem assinatura" if antiga is None else ", ".join(
+                sorted(k for k in assinatura if antiga.get(k) != assinatura[k])) + " mudou"
+            raise SystemExit(f"{parcial} tem respostas de outra rodada ({difere}): apague o parcial ou use outro --out")
+    arq.parent.mkdir(parents=True, exist_ok=True)
+    arq.write_text(json.dumps(assinatura, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
 def gerar(model: Any, tok: Any, msgs: list[dict[str, str]], max_new_tokens: int, stop_ids: list[int],
@@ -89,6 +107,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--snapshot", help="pasta local do modelo (padrão: cache do Hugging Face)")
     p.add_argument("--device", help="sobrepõe o device da config (cpu para teste)")
     a = p.parse_args(argv)
+    if a.adapter and not (Path(a.adapter) / "adapter_model.safetensors").exists():
+        p.error(f"--adapter {a.adapter}: falta adapter_model.safetensors")  # antes de carregar 8 GB à toa
     for k in ("HF_TOKEN", "HUGGING_FACE_HUB_TOKEN", "HUGGINGFACE_HUB_TOKEN"):
         os.environ.pop(k, None)  # o modelo vem do cache; nenhum token precisa chegar ao processo
 
@@ -109,11 +129,11 @@ def main(argv: list[str] | None = None) -> int:
     if a.limit:
         out = out.with_name(out.stem + "_limit" + out.suffix)  # um teste pequeno nunca sobrescreve um CSV completo
     parcial = out.with_suffix(".parcial.jsonl")  # uma linha por pergunta: uma queda não perde o que já foi gerado
+    assinatura = assinatura_da_rodada(a.adapter, Path(cfg["test_csv"]), prompt, cfg)
+    checar_parcial(parcial, assinatura)  # retomar só com o mesmo adapter, prompt e geração
     feitas = {}
     if parcial.exists():
-        for linha in parcial.read_text(encoding="utf-8").splitlines():
-            r = json.loads(linha)
-            feitas[r["id"]] = r
+        feitas = {r["id"]: r for r in ler_parcial(parcial)}
         log.info("retomando: %d perguntas já em %s", len(feitas), parcial)
     snap = Path(a.snapshot) if a.snapshot else Path(snapshot_download(
         cfg["model"], revision=cfg["revision"], token=False,
@@ -152,7 +172,7 @@ def main(argv: list[str] | None = None) -> int:
             sozinhas += r["parou"]
             respostas.append((qid, r["answer"]))
     escrever(out, respostas)
-    stats = {"prompt": a.prompt, "adapter": a.adapter, "n": len(alvo), "parcial": bool(a.limit), "carga_s": round(carga_s, 1),
+    stats = {"prompt": a.prompt, "adapter": a.adapter, "adapter_sha256": assinatura["adapter_sha256"], "n": len(alvo), "parcial": bool(a.limit), "carga_s": round(carga_s, 1),
              "s_por_pergunta": round(sum(tempos) / len(tempos), 2), "tokens_medios": round(sum(n_tokens) / len(alvo), 1),
              "pararam_sozinhas": sozinhas, "cortadas_no_limite": len(alvo) - sozinhas, "max_new_tokens":
              cfg["max_new_tokens"], "falhas": falhas, "revision": cfg["revision"], "carga": info}

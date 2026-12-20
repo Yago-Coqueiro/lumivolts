@@ -10,6 +10,10 @@ set -euo pipefail
 CONFIG="${CONFIG:-configs/train/lora_bf16.yaml}"
 TIMEOUT="${TIMEOUT:-21600}"
 [[ $TIMEOUT =~ ^[0-9]+$ ]] || { echo "TIMEOUT precisa ser inteiro: $TIMEOUT"; exit 2; }
+# um teste pequeno com a config completa gravaria por cima do adapter do treino real (mesmo output_dir)
+if [ -n "${LIMIT:-}" ] && [ "$CONFIG" = configs/train/lora_bf16.yaml ]; then
+  echo "LIMIT com a config completa: use CONFIG=configs/train/lora_bf16_teste.yaml"; exit 2
+fi
 cd "$HOME/nlp-desafio"
 mkdir -p reports/train
 RODADA="$(basename "$CONFIG" .yaml)${LIMIT:+_limit$LIMIT}"
