@@ -90,13 +90,21 @@ Esse é o ponto que mais pesa na nota.
   - A resposta não repete a pergunta e não há pergunta duplicada.
 - **Ida e volta** (`ida_volta`): o gerador responde a cada pergunta aprovada lendo o chunk. Fica o par em que essa resposta tem Token F1 ≥ 0,6 com a resposta do par.
 - **Piloto, rodada 1** (17/12, 50 chunks): o revisor achou 87/131 pares do Qwen3-8B corretos e úteis (66,4%; ANEEL 72%, CEMIG 57%). A meta era 85% (baixou para 80% no ADR-0005).
+  - Erros: tabela sem cabeçalho (valor ambíguo), resposta parcial, pergunta sem a condição, premissa falsa e rótulo na resposta.
+  - Os filtros novos aplicados às saídas da rodada 1 deixam 77/118 bons (65,3%). O filtro literal tirou 10 pares bons e 3 ruins, porque o gerador corrige a ligadura quebrada do PDF e põe a unidade do cabeçalho na resposta. A limpeza corrigiu 7 respostas não enxutas.
 - **Piloto, rodada 2** (18/12, mesmos 50 chunks, prompt v2 + contexto de tabela + filtros novos): 111 pares filtrados, 77 corretos e úteis (69,4%). Depois da ida e volta (F1 ≥ 0,6) ficaram 66, 50 bons (75,8%; ANEEL 71%, CEMIG 83%). A ida e volta tirou 27 bons e 18 ruins. Erros que sobram: tabela com várias colunas de mesmo nome (a extração perde a 2ª linha do cabeçalho, ex.: TUSD R$/kW, TUSD R$/MWh, TE), lista cortada, pergunta vaga, premissa errada.
 - **Piloto, rodada 3** (18/12, prompt v3 + cabeçalho fundido): 114 pares filtrados, 83 corretos e úteis (72,8%). Depois da ida e volta ficaram 70, 56 bons (80,0%; ANEEL 76%, CEMIG 88%). A ida e volta tirou 27 bons e 17 ruins. O portão de 85% não passou em 3 rodadas. Erros que sobram: lista parcial, célula errada da tabela, pergunta ambígua, resposta sem conteúdo.
 - **Escala (Etapa D)**: `make_qa escala` põe os 7.414 chunks elegíveis (mesmas regras do piloto) em ordem aleatória, seed 42, em `data/interim/qa_escala_chunks.jsonl`. Um job cortado no meio ainda deixa uma amostra do corpus todo, e a retomada continua de onde parou. A geração vai em lotes (`lote` no YAML; se um lote falhar, ele é refeito um por um). `make_qa split` separa os pares conferidos por documento, ~10% dos documentos de cada fonte na validação (`data/processed/qa_train.jsonl` e `qa_val.jsonl`, mais `qa_split_stats.json`). Na VM: `scripts/qa/escala_vm.sh bench|full`, com o kit de `make escala-kit`.
-  - Erros: tabela sem cabeçalho (valor ambíguo), resposta parcial, pergunta sem a condição, premissa falsa e rótulo na resposta.
-  - Os filtros novos aplicados às saídas da rodada 1 deixam 77/118 bons (65,3%). O filtro literal tirou 10 pares bons e 3 ruins, porque o gerador corrige a ligadura quebrada do PDF e põe a unidade do cabeçalho na resposta. A limpeza corrigiu 7 respostas não enxutas.
-  - A rodada 2 (prompt v2 + contexto de tabela + ida e volta) ainda não rodou: a GPU estava fora em 18/12.
-- **Volume atual:** <N pares treino / M validação>
+  - **Rodada de 19–20/12** (gerador da rodada 3, lote 8, ~7 s/chunk): 3.608 dos 7.414 chunks (49%, os primeiros da ordem aleatória) → 9.061 pares brutos → 7.418 nos filtros (82%; rejeitados: 508 não literais, 431 repetem a pergunta, 390 longos, 210 duplicados) → **4.695 na ida e volta** (63%, F1 mediano 0,86). 483 chunks (13%) saíram cortados em 450 tokens; o JSON recuperado salvou os pares inteiros. Pela taxa do piloto, ~20% dos pares têm erro (ADR-0005).
+  - **Split** (seed 42, 10% dos documentos de cada fonte): treino 4.226 pares de 528 documentos (ANEEL 1.996, CEMIG 2.230); validação 469 pares de 59 documentos (ANEEL 126, CEMIG 343); 0 documento nos dois. A validação pende para a CEMIG porque a fonte tem só 87 documentos com ~28 pares cada, e a ND.5.1 (104 pares) caiu nela: reportar o F1 da validação também por fonte.
+  - Palavras na resposta (mediana 4 no treino, 5 na validação):
+
+| Palavras | 1 | 2 | 3 | 4 | 5 | 6–10 | 11–15 | 16+ |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Treino | 1.046 | 568 | 349 | 278 | 440 | 849 | 482 | 214 |
+| Validação | 99 | 51 | 46 | 33 | 73 | 91 | 46 | 30 |
+
+- **Volume atual:** 4.226 pares de treino / 469 de validação (`data/processed/`, fora do git).
 
 ## Validação local
 
