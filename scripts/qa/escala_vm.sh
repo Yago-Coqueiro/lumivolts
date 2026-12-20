@@ -13,6 +13,8 @@ MODO="${1:?uso: escala_vm.sh bench|full|conferir}"
 LOTE="${LOTE:-8}"
 HORAS="${HORAS:-5}"
 CONF_HORAS="${CONF_HORAS:-4}"   # ida e volta: ~1,4 s/par com lote 8 (19/12: 7.418 pares ≈ 2 h 50 min)
+for v in HORAS CONF_HORAS LOTE; do [[ ${!v} =~ ^[0-9]+$ ]] || { echo "$v precisa ser inteiro: ${!v}"; exit 2; }; done
+AVISO=""
 cd "$HOME/nlp-desafio"
 mkdir -p reports/qa
 rm -f "reports/qa/.done_escala_$MODO"
@@ -43,11 +45,11 @@ elif [ "$MODO" = conferir ]; then
 else
   T=$(( HORAS * 3600 ))
   echo "== $G gerar escala (lote $LOTE, até ${HORAS} h) $(date +%T)"
-  "$PY" scripts/vm/vmlib.py watch --timeout "$T" -- "${QA[@]}" gerar --gerador $G --conjunto escala --lote "$LOTE" || echo "== gerar parou (tempo ou erro): segue com o que já foi gerado"
+  "$PY" scripts/vm/vmlib.py watch --timeout "$T" -- "${QA[@]}" gerar --gerador $G --conjunto escala --lote "$LOTE" || { echo "== gerar parou (tempo ou erro): segue com o que já foi gerado"; AVISO=" GERACAO_INCOMPLETA"; }
   echo "== $G filtrar $(date +%T)"
   "${QA[@]}" filtrar --gerador $G --conjunto escala
   echo "== $G ida e volta $(date +%T)"
   "$PY" scripts/vm/vmlib.py watch --timeout $(( CONF_HORAS * 3600 )) -- "${QA[@]}" conferir --gerador $G --conjunto escala --lote "$LOTE"
 fi
 touch "reports/qa/.done_escala_$MODO"
-echo "FIM_escala_$MODO $(date +%T)"
+echo "FIM_escala_$MODO $(date +%T)$AVISO"
