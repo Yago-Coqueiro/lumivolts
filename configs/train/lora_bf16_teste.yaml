@@ -11,9 +11,9 @@ lora:
   r: 16
   alpha: 32
   dropout: 0.05
-  # 05_carga.json, 16/12. Atenção: com os kernels mamba-ssm instalados, o Mamba2Mixer do transformers 5.27 usa
-  # out_proj.weight direto no kernel fundido e o LoRA do out_proj fica sem efeito (hoje a VM roda sem kernels).
-  target_modules: [q_proj, k_proj, v_proj, o_proj, in_proj, out_proj, up_proj, down_proj]
+  # 05_carga.json, 16/12. Sem out_proj (e conv1d): o peft 0.22 recusa LoRA nesses módulos do Mamba
+  # (nemotron_h), visto no teste da VM em 20/12. Com kernels mamba-ssm o LoRA do out_proj já ficaria sem efeito.
+  target_modules: [q_proj, k_proj, v_proj, o_proj, in_proj, up_proj, down_proj]
 
 train:
   lr: 2.0e-4

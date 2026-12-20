@@ -26,7 +26,7 @@ lora:
   r: 16
   alpha: 32
   dropout: 0.05
-  target_modules: [q_proj, k_proj, v_proj, o_proj, in_proj, out_proj, up_proj, down_proj]  # 05_carga.json, 16/12
+  target_modules: [q_proj, k_proj, v_proj, o_proj, in_proj, up_proj, down_proj]  # 05_carga.json, 16/12; sem out_proj: o peft 0.22 recusa no Mamba (20/12)
 train:
   lr: 2.0e-4
   epochs: 2
