@@ -3,6 +3,7 @@
 Uso:
   python -m src.infer.predict --config configs/infer.yaml --prompt curto --limit 3
   python -m src.infer.predict --config configs/infer.yaml --prompt curto --out submissions/baseline_curto.csv
+  python -m src.infer.predict --config configs/infer.yaml --prompt curto --adapter outputs/exp-001   # → submissions/exp-001_curto.csv
 Com --limit o CSV é parcial (não valida IDs ausentes). Sem --snapshot, usa o cache do Hugging Face (o
 token nunca é lido aqui; na VM rode com HF_HUB_OFFLINE=1).
 """
@@ -82,7 +83,8 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--config", default="configs/infer.yaml")
     p.add_argument("--prompt", required=True, help="nome do prompt em configs/infer.yaml")
-    p.add_argument("--out", help="CSV de saída (padrão: <out_dir>/baseline_<prompt>.csv)")
+    p.add_argument("--out", help="CSV de saída (padrão: <out_dir>/baseline_<prompt>.csv ou <adapter>_<prompt>.csv)")
+    p.add_argument("--adapter", help="pasta do adapter LoRA (sem: Lumi base)")
     p.add_argument("--limit", type=int, help="só as N primeiras perguntas (teste pequeno)")
     p.add_argument("--snapshot", help="pasta local do modelo (padrão: cache do Hugging Face)")
     p.add_argument("--device", help="sobrepõe o device da config (cpu para teste)")
@@ -102,7 +104,8 @@ def main(argv: list[str] | None = None) -> int:
     torch.manual_seed(cfg["seed"])
     perguntas = ler_test(Path(cfg["test_csv"]))
     alvo = perguntas[: a.limit] if a.limit else perguntas
-    out = Path(a.out or Path(cfg["out_dir"]) / f"baseline_{a.prompt}.csv")
+    nome = Path(a.adapter).name if a.adapter else "baseline"
+    out = Path(a.out or Path(cfg["out_dir"]) / f"{nome}_{a.prompt}.csv")
     if a.limit:
         out = out.with_name(out.stem + "_limit" + out.suffix)  # um teste pequeno nunca sobrescreve um CSV completo
     parcial = out.with_suffix(".parcial.jsonl")  # uma linha por pergunta: uma queda não perde o que já foi gerado
@@ -118,6 +121,10 @@ def main(argv: list[str] | None = None) -> int:
 
     t0 = time.perf_counter()
     model, tok, info = carregar(snap, device=device, dtype=cfg["dtype"])
+    if a.adapter:
+        from peft import PeftModel
+
+        model = PeftModel.from_pretrained(model, a.adapter).eval()
     carga_s = time.perf_counter() - t0
     stop_ids = ids_de_parada(tok, cfg["stop_tokens"])
     respostas, tempos, n_tokens, sozinhas, falhas = [], [], [], 0, 0
@@ -145,7 +152,7 @@ def main(argv: list[str] | None = None) -> int:
             sozinhas += r["parou"]
             respostas.append((qid, r["answer"]))
     escrever(out, respostas)
-    stats = {"prompt": a.prompt, "n": len(alvo), "parcial": bool(a.limit), "carga_s": round(carga_s, 1),
+    stats = {"prompt": a.prompt, "adapter": a.adapter, "n": len(alvo), "parcial": bool(a.limit), "carga_s": round(carga_s, 1),
              "s_por_pergunta": round(sum(tempos) / len(tempos), 2), "tokens_medios": round(sum(n_tokens) / len(alvo), 1),
              "pararam_sozinhas": sozinhas, "cortadas_no_limite": len(alvo) - sozinhas, "max_new_tokens":
              cfg["max_new_tokens"], "falhas": falhas, "revision": cfg["revision"], "carga": info}
