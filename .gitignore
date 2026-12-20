@@ -39,3 +39,4 @@ scripts/vm/env.sh
 .pytest_cache/
 escala_kit.zip
 eval_kit.zip
+train_kit.zip

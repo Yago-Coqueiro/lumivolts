@@ -1,7 +1,7 @@
 # Alvos do projeto. Kit da VM: scripts/vm/README.md
 PY ?= .venv/bin/python
 
-.PHONY: vm-kit vm-check vm-test infer-kit qa-kit escala-kit eval-kit test
+.PHONY: vm-kit vm-check vm-test infer-kit qa-kit escala-kit eval-kit train-kit test
 
 vm-kit:            ## gera vm_kit.zip para subir na VM pelo JupyterLab
 	python3 scripts/vm/make_kit.py
@@ -39,6 +39,10 @@ escala-kit:        ## escala_kit.zip para a VM (Etapa D): src/, configs/qa.yaml,
 eval-kit:          ## eval_kit.zip para a VM (validação local): src/, configs de eval e inferência, qa_val (fora do git) e o script
 	@test -f data/processed/qa_val.jsonl || { echo "falta data/processed/qa_val.jsonl (make_qa split)"; exit 1; }
 	@python3 -c "import zipfile, pathlib as P; fs = sorted(p for p in P.Path('src').rglob('*.py') if '__pycache__' not in p.parts) + [P.Path(x) for x in ('configs/eval.yaml', 'configs/infer.yaml', 'data/processed/qa_val.jsonl', 'scripts/eval/val_vm.sh', 'scripts/vm/vmlib.py')]; z = zipfile.ZipFile('eval_kit.zip', 'w', zipfile.ZIP_DEFLATED); [z.write(f) for f in fs]; z.close(); print(f'eval_kit.zip: {len(fs)} arquivos')"
+
+train-kit:         ## train_kit.zip para a VM (MVP 5): src/, configs de treino, eval e inferência, qa_train e qa_val (fora do git) e os scripts
+	@test -f data/processed/qa_train.jsonl || { echo "falta data/processed/qa_train.jsonl (make_qa split)"; exit 1; }
+	@python3 -c "import zipfile, pathlib as P; fs = sorted(p for p in P.Path('src').rglob('*.py') if '__pycache__' not in p.parts) + sorted(P.Path('configs/train').glob('*.yaml')) + [P.Path(x) for x in ('configs/eval.yaml', 'configs/infer.yaml', 'data/processed/qa_train.jsonl', 'data/processed/qa_val.jsonl', 'scripts/train/sft_vm.sh', 'scripts/eval/val_vm.sh', 'scripts/vm/vmlib.py')]; z = zipfile.ZipFile('train_kit.zip', 'w', zipfile.ZIP_DEFLATED); [z.write(f) for f in fs]; z.close(); print(f'train_kit.zip: {len(fs)} arquivos')"
 
 test:              ## testes sem GPU (métrica, inferência e kit da VM)
 	PYTHONDONTWRITEBYTECODE=1 $(PY) -m pytest -q -p no:cacheprovider tests/
