@@ -46,6 +46,28 @@ ADAPTER=outputs/exp-001 bash scripts/eval/val_vm.sh
 - Kaggle 0,17510 → 0,31003 (+77%), o mesmo ganho relativo da validação (+75%). A validação local acompanhou o placar público nos dois experimentos e pode ser a régua do MVP 6.
 - Perguntas com F1 0 na CEMIG subiram de 112 para 137: o modelo responde curto e seguro, e quando erra o valor erra tudo.
 
+## Erros por tipo (MVP 6, Etapa A, `src/eval/erros.py`)
+
+Token F1 na `qa_val` por tipo do gabarito; à direita, como o EXP-001 erra (certo = F1 ≥ 0,8; longo = tem o gabarito e sobra texto; curto = acerta mas falta parte; parcial = acerta algumas palavras; errado = F1 0).
+
+| Grupo | n | F1 EXP-000 | F1 EXP-001 | certo | longo | curto | parcial | errado | vazio |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| todas | 469 | 0,138 | 0,241 | 6% | 1% | 2% | 54% | 37% | 0% |
+| valor | 212 | 0,097 | 0,229 | 7% | 1% | 0% | 41% | 50% | 0% |
+| texto | 135 | 0,180 | 0,195 | 0% | 0% | 3% | 76% | 21% | 0% |
+| nome | 56 | 0,083 | 0,248 | 12% | 4% | 2% | 36% | 46% | 0% |
+| data | 41 | 0,281 | 0,474 | 17% | 0% | 5% | 68% | 10% | 0% |
+| lista | 19 | 0,156 | 0,137 | 0% | 0% | 0% | 68% | 32% | 0% |
+| norma | 6 | 0,093 | 0,354 | 0% | 0% | 17% | 50% | 33% | 0% |
+| ANEEL | 126 | 0,174 | 0,299 | 10% | 0% | 2% | 60% | 29% | 0% |
+| CEMIG | 343 | 0,124 | 0,219 | 5% | 1% | 2% | 52% | 40% | 0% |
+
+- **O formato está resolvido:** só 1% das respostas sobra texto e 0% vem vazia. Cortar ou limpar a resposta quase não tem o que ganhar.
+- **O erro é de conteúdo:** 91% das respostas são parciais ou erradas com o formato certo. Nos 20 exemplos lidos, o modelo responde no formato do gabarito com o fato errado: outra data ("16 de agosto de 2026" para "24 de setembro de 2026"), outro CNPJ, outro valor ("1,20" para "2,20"), outra caixa ("CM-18" para "CM-3LVP").
+- **Por quê:** a `qa_val` só tem documentos que o modelo nunca viu no treino (split por documento). Ela mede formato e conhecimento geral do domínio, não os fatos dos documentos. As perguntas do Kaggle são sobre os documentos do corpus, que podemos treinar todos; o modelo final deve ver o corpus inteiro.
+- Listas pioraram (0,156 → 0,137): a resposta curta corta itens. São 4% da validação.
+- Ruído do gabarito também aparece ("1,0 pu" contra "1,00"; "amarelo" contra "faixa de advertência amarela").
+
 ## Próximo passo
 
 - MVP 6: olhar os erros por tipo (valor de tabela, lista, data) na validação; testar 1 época contra 2 e o resto do corpus (51%).
