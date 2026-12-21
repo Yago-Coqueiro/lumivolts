@@ -40,7 +40,7 @@ log = logging.getLogger("remoto")
 
 PROJETO = "nlp-desafio"  # padrão; cada pessoa pode ter a sua pasta (JH_PROJETO no .env)
 CODIGO = ("src", "scripts", "configs")
-PEDACO = 4 * 1024 * 1024  # envio em pedaços: o proxy do hub recusa corpos grandes
+PEDACO = 700 * 1024  # o proxy do hub recusa corpo acima de 1 MB (erro 413), e o base64 cresce 4/3
 _ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*\x07|\x1b[=>]")
 
 
