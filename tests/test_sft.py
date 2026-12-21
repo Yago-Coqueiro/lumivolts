@@ -201,3 +201,24 @@ def test_resume_sem_checkpoint_comeca_do_zero(tmp_path, modelo_mini):
         "--resume",
     ]
     assert sft.main(args) == 0
+
+
+def test_sem_validacao_treina_sem_eval(tmp_path, modelo_mini):
+    """Modelo final (exp003_final.yaml): val null, tudo vira treino e não há eval_loss."""
+    cfg = yaml.safe_load(Path("configs/train/exp003_final.yaml").read_text())
+    assert cfg["data"]["val"] is None
+    icfg = yaml.safe_load(Path("configs/infer.yaml").read_text())
+    icfg["dtype"] = "float32"
+    (tmp_path / "infer.yaml").write_text(yaml.safe_dump(icfg, allow_unicode=True))
+    cfg["infer_config"] = str(tmp_path / "infer.yaml")
+    cfg["train"].update(
+        max_steps=1, batch_size=2, grad_accum=1, gradient_checkpointing=False
+    )
+    cfg["data"]["train"] = str(_pares(tmp_path, "train", 4))
+    (tmp_path / "train.yaml").write_text(yaml.safe_dump(cfg, allow_unicode=True))
+    out = tmp_path / "exp"
+    args = ["--config", str(tmp_path / "train.yaml"), "--snapshot", str(modelo_mini),
+            "--device", "cpu", "--output-dir", str(out)]
+    assert sft.main(args) == 0
+    assert json.loads((out / "train.json").read_text())["exemplos_val"] == 0
+    assert "eval_loss" not in (out / "loss.csv").read_text().split("\n", 1)[1]

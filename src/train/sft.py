@@ -172,8 +172,13 @@ def main(argv: list[str] | None = None) -> int:
         fim,
         t["max_seq_len"],
     )
-    val, desc_v = tokenizar(
-        tok, ler_pares(Path(cfg["data"]["val"]), a.limit), prompt, fim, t["max_seq_len"]
+    # sem data.val (modelo final, tudo vira treino) não há eval_loss: medir no próprio treino não diz nada
+    val, desc_v = (
+        tokenizar(
+            tok, ler_pares(Path(cfg["data"]["val"]), a.limit), prompt, fim, t["max_seq_len"]
+        )
+        if cfg["data"].get("val")
+        else ([], 0)
     )
     if not treino:
         raise RuntimeError("nenhum exemplo de treino coube em max_seq_len")
