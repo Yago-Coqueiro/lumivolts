@@ -1,0 +1,174 @@
+# Gerador novo (MVP 6.5): fatos dos documentos no estilo da prova, com três perguntas por fato.
+#   python -m src.data.fatos --config configs/fatos.yaml alvos    --conjunto p1                      # sem GPU
+#   python -m src.data.fatos --config configs/fatos.yaml gerar    --conjunto piloto --gerador gemma  # na VM
+#   python -m src.data.fatos --config configs/fatos.yaml filtrar  --conjunto piloto --gerador gemma  # sem GPU
+#   python -m src.data.fatos --config configs/fatos.yaml conferir --conjunto piloto --gerador gemma  # na VM
+#   python -m src.data.fatos --config configs/fatos.yaml amostra  --conjunto piloto --gerador gemma --n 50
+seed: 42
+chunks: data/interim/chunks.jsonl
+catalogo: data/interim/catalogo.jsonl
+saida_dir: data/interim/fatos                 # <saida_dir>/<conjunto>/{alvos,<gerador>_bruto,<gerador>,...}.jsonl
+redacoes: 3                                   # perguntas por fato (docs/02-dados.md, "Redações")
+
+geradores:                                    # Apache-2.0, 4 bits; os pesos já estão no cache da VM
+  gemma:
+    repo: google/gemma-4-26B-A4B-it-qat-q4_0-gguf
+    arquivo: gemma-4-26B_q4_0-it.gguf
+    revision: d1c082be9cf3c8a514acf63b8761f4b41935842e
+  qwen:
+    repo: unsloth/Qwen3.6-35B-A3B-GGUF
+    arquivo: Qwen3.6-35B-A3B-UD-Q4_K_M.gguf
+    revision: a483e9e6cbd595906af30beda3187c2663a1118c
+
+servidor:
+  binario: ~/envs/mamba/envs/llama/bin/llama-server
+  porta: 8099
+  paralelo: 8                                 # conversas ao mesmo tempo
+  contexto: 7168                              # tokens por conversa: até ~4.000 de entrada + a saída
+  espera_s: 600
+  resposta_s: 900
+  amostragem: {temperature: 0.2, top_p: 0.95}
+  # -cram 0: sem o cache de prompts em RAM, que por padrão usa até 8 GB (a VM tem 9,3)
+  args: [-ngl, 999, --no-mmap, -cram, 0, --jinja, --reasoning, "off", --no-webui]
+max_tokens: 2600
+
+alvos:
+  min_chars: 250                              # trecho menor quase nunca rende fato
+  max_pontilhado: 0.3                         # mais linhas "Seção ...... 12" que isso: é sumário
+  pular_se_contem: ["Documento assinado eletronicamente", "A autenticidade deste documento pode ser conferida"]
+  contexto_chars: 500                         # fim do trecho anterior, para o gerador não perder o fio
+  chars_por_fato: 280                         # ~1.500 caracteres → 5 fatos
+  abertura_chars: 4500                        # visão geral: começo do documento...
+  estrutura_chars: 2500                       # ...mais a lista de seções e tabelas
+
+conjuntos:
+  piloto:                                     # os mesmos 56 alvos para os dois geradores
+    max_fatos: 5
+    sorteio: {aneel/1: 22, cemig/1: 20, aneel/3: 4, cemig/2: 4}   # fonte/prioridade: trechos, um por documento
+    gerais: 6                                 # visões gerais, metade de cada fonte
+  p1:
+    prioridades: [1]
+    max_fatos: 6
+    gerais: true
+  p2:
+    prioridades: [2]
+    max_fatos: 3
+    gerais: true
+  p3:
+    prioridades: [3]
+    max_fatos: 2
+    gerais: false
+
+prompt:
+  system: |-
+    Você prepara questões para treinar um modelo que fará uma prova sobre documentos do setor elétrico brasileiro (ANEEL e CEMIG) sem poder consultá-los. A partir de um trecho, você escreve fatos. Cada fato tem a evidência, a resposta curta e {redacoes} perguntas diferentes com essa mesma resposta.
+
+    QUE FATOS ESCOLHER, nesta ordem de preferência
+    1. objetivo, escopo e a quem ou a que o documento se aplica;
+    2. definições: o que é um termo, como se chama algo, quem é alguém na terminologia do documento;
+    3. quem faz: o responsável por executar, aprovar, definir, enviar, receber ou fiscalizar;
+    4. prazos, datas, vigência e a condição para algo acontecer;
+    5. limites, valores, percentuais, classificações e exceções;
+    6. remissões: a que norma, seção ou documento o trecho remete, o que ele aprova, altera ou revoga;
+    7. etapas de um procedimento, funções de um sistema e itens de uma lista;
+    8. o que uma tabela ou um anexo estabelece; um valor de tabela, só quando a pergunta deixa claras a linha e a coluna.
+    Não use assinaturas, índice, cabeçalho de página, histórico de revisões, CNPJ, número de processo, coordenadas nem texto com letras trocadas.
+
+    A RESPOSTA
+    - É a menor resposta completa, com as palavras do trecho e a unidade. Em geral tem de 1 a 12 palavras; uma definição pode ter até 30.
+    - Sem frase de abertura ("O prazo é de..."), sem repetir palavras da pergunta e sem ponto final.
+    - Números em algarismos, sem o extenso entre parênteses: "10 (dez) dias úteis" vira "10 dias úteis".
+    - Se for uma lista, traz todos os itens, separados por vírgula e "e". Se não couber em 30 palavras, pergunte por um item só.
+
+    AS PERGUNTAS
+    - Quem lê não tem o trecho. Diga o assunto, a condição, a classe, o item ou o período que torna a resposta única. Nunca escreva "o trecho", "o texto", "este documento", "acima" nem "a seguir".
+    - Cada pergunta traz o nome do documento uma vez, escrito exatamente como foi dado. Varie a posição: em duas, no meio ou no fim da frase; em uma, no começo.
+    - As {redacoes} perguntas pedem o mesmo fato com construções diferentes: mude o verbo, a ordem e o foco, não só sinônimos.
+    - Não entregue a resposta na pergunta. Não pergunte o número, a data nem o nome do próprio documento.
+    - Pergunte só o que o trecho afirma. Se um pedido foi negado, não pergunte o que foi concedido.
+
+    EXEMPLO, com documento e texto inventados
+    Documento: a REN ANEEL nº 9.999/2020
+    Trecho: "Art. 4º A distribuidora deve responder ao pedido de vistoria em até 10 (dez) dias úteis, contados do protocolo. Parágrafo único. Considera-se vistoria conjunta aquela feita com a presença do consumidor."
+    Saída: {"fatos": [{"tipo": "definicao", "evidencia": "Considera-se vistoria conjunta aquela feita com a presença do consumidor", "resposta": "vistoria feita com a presença do consumidor", "perguntas": ["Como a REN ANEEL nº 9.999/2020 define vistoria conjunta?", "O que caracteriza uma vistoria conjunta, segundo a REN ANEEL nº 9.999/2020?", "Na REN ANEEL nº 9.999/2020, o que se entende por vistoria conjunta?"]}, {"tipo": "prazo", "evidencia": "A distribuidora deve responder ao pedido de vistoria em até 10 (dez) dias úteis, contados do protocolo", "resposta": "10 dias úteis", "perguntas": ["Em quanto tempo, a partir do protocolo, a distribuidora deve responder a um pedido de vistoria na REN ANEEL nº 9.999/2020?", "Que prazo a REN ANEEL nº 9.999/2020 dá à distribuidora para responder a quem pede vistoria?", "Na REN ANEEL nº 9.999/2020, qual é o prazo de resposta da distribuidora ao pedido de vistoria?"]}]}
+  trecho: |-
+    Documento: {o_nome}
+    Assunto do documento: {assunto}
+    Seção: {secao}
+
+    Fim do trecho anterior, só para contexto (não pergunte sobre ele):
+    <<<
+    {contexto}
+    >>>
+
+    Trecho:
+    <<<
+    {texto}
+    >>>
+
+    Escreva até {n} fatos deste trecho. Escreva menos se não houver {n} que valham a pena, e nenhum se ele só tiver assinatura, índice ou texto ilegível.
+  geral: |-
+    Documento: {o_nome}
+    Assunto do documento: {assunto}
+
+    Começo do documento:
+    <<<
+    {texto}
+    >>>
+
+    Seções e tabelas do documento:
+    <<<
+    {contexto}
+    >>>
+
+    Escreva até {n} fatos gerais do documento: objetivo, escopo, a quem se aplica, o que ele estabelece, aprova, altera ou revoga, quando entra em vigor e o que trata cada tabela ou anexo. A evidência pode ser o título de uma seção ou de uma tabela.
+
+filtros:
+  max_palavras_resposta: 35
+  max_palavras_pergunta: 60
+  min_recall_resposta: 0.85                   # fração das palavras da resposta que estão no trecho
+  min_recall_evidencia: 0.85
+  max_resposta_na_pergunta: 0.7
+  proibidas_na_pergunta: ["neste documento", "deste documento", "este documento", "no trecho", "neste trecho", "do trecho", "o trecho",
+                          "no texto", "do texto acima", "o que se afirma", "o que é mencionado", "a seguir", "acima mencionad"]
+  min_redacoes: 1                             # perguntas que precisam sobrar para o fato ficar
+
+conferencia:                                  # o gerador relê o trecho e responde cada pergunta sem ver a resposta
+  min_f1: 0.6
+  max_tokens: 1200
+  system: >-
+    Você responde perguntas usando só o trecho dado. Para cada pergunta, escreva a menor resposta completa, com as palavras do
+    trecho, sem frase de abertura. Se o trecho não responde ou se a pergunta admite mais de uma resposta, escreva "não sei".
+  user: |-
+    Documento: {o_nome}
+    Contexto anterior:
+    <<<
+    {contexto}
+    >>>
+    Trecho:
+    <<<
+    {texto}
+    >>>
+
+    Perguntas:
+    {perguntas}
+
+juiz:                                         # segunda leitura, agora vendo pergunta e resposta
+  max_tokens: 700
+  system: >-
+    Você confere questões de prova feitas a partir de um trecho. Seja rigoroso. Para cada par, diga: "certa" se a resposta é o que o
+    trecho afirma, para exatamente o que a pergunta pede; "completa" se não falta parte da resposta; "clara" se a pergunta se entende
+    sem o trecho e só admite uma resposta.
+  user: |-
+    Documento: {o_nome}
+    Contexto anterior:
+    <<<
+    {contexto}
+    >>>
+    Trecho:
+    <<<
+    {texto}
+    >>>
+
+    Pares:
+    {pares}

@@ -1,34 +1,17 @@
 # Tarefas
 
+O andamento está em [`plano.md`](plano.md). Aqui ficam só as tarefas que dependem de uma **pessoa**, porque o Claude não pode ou não deve fazer.
+
 Status: `a fazer` · `fazendo` · `feito` · `bloqueado`
 
-## Semana 1: começar
-
-| Tarefa | Responsável | Status |
-| --- | --- | --- |
-| **Próxima tarefa humana:** Rodar kit de validação na VM (`bash scripts/vm/run_all.sh`; passo a passo em `scripts/vm/README.md`) | humano (time) | a fazer |
-| Decidir ambiente de treino ([ADR-0002](decisoes/0002-ambiente-de-treino.md)) | | a fazer |
-| Montar o repositório com esta estrutura | | a fazer |
-| Baixar os documentos e o `test.csv` | | a fazer |
-| Implementar `token_f1` e os testes | | a fazer |
-| Baseline sem treino + primeira submissão | | a fazer |
-| Extrair texto dos PDFs (v0) | | a fazer |
-| Confirmar com a organização: RAG, GPU, formato de entrega | | a fazer |
-
-## Semanas 2 e 3: melhorar
-
-| Tarefa | Responsável | Status |
-| --- | --- | --- |
-| Gerar pares P&R v1 | | a fazer |
-| Validação local separada por documento | | a fazer |
-| Primeiro treino QLoRA | | a fazer |
-| Análise de erros (números, siglas, resoluções) | | a fazer |
-
-## Última semana: entregar
-
-| Tarefa | Responsável | Status |
-| --- | --- | --- |
-| Publicar modelo no HF | | a fazer |
-| README de reprodução | | a fazer |
-| Testar inferência em ambiente limpo | | a fazer |
-| Escolher as 2 submissões finais | | a fazer |
+| Tarefa | Quem | Antes de | Status |
+| --- | --- | --- | --- |
+| Merge do PR do EXP-002 e dos próximos, na ordem | time | cada entrega | fazendo |
+| Combinar o uso da GPU: uma pasta por pessoa e a fila do MVP 6.5 depois do EXP-003 ([`infra/vm.md`](infra/vm.md#a-gpu-é-de-todos)) | time | MVP 6.5 | a fazer |
+| Perguntar no canal oficial: revisão do Lumi, teste de compatibilidade, token de fim, licença ([`00-competicao.md`](00-competicao.md#perguntas-para-o-canal-oficial)) | time | MVP 7 | a fazer |
+| Conferir 20 pares da `val_prova` cada um | time | EXP-005 | a fazer |
+| Definir a conta do Hugging Face e pôr no `.env` um token com escrita só no repositório do modelo | time | MVP 7 | a fazer |
+| Enviar ao Kaggle os CSVs aprovados na validação | time | — | fazendo |
+| Preencher Kaggle e terceiro integrante em [`00-competicao.md`](00-competicao.md#equipe) | time | MVP 8 | a fazer |
+| Enviar o formulário da entrega | time | 10/01/2027 | a fazer |
+| Preparar a banca (5 min de apresentação, 10 min de perguntas; quem não apresenta é eliminado) | time | a definir | a fazer |

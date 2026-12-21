@@ -20,6 +20,37 @@ GPU que a organização cedeu ao time para treinar o `ceia-br/lumi-4b`. Este doc
 | Disco | `/home/jovyan` = 98 GB persistente; `/` é overlay, provavelmente apagado no restart |
 | Internet | PyPI, download.pytorch.org, huggingface.co (`ceia-br/lumi-4b` responde) e kaggle.com acessíveis |
 
+## A GPU é de todos
+
+A conta `time_7` é uma só: a mesma GPU, a mesma RAM e o mesmo disco para o time. Quatro regras evitam que um derrube o trabalho do outro.
+
+1. **Uma pasta por pessoa.** `~/nlp-desafio` é do Felipe e `~/lumi-yago` é do Yago. Ninguém extrai kit na pasta do outro: trocar o código embaixo de um job muda o que ele roda.
+2. **Um job de GPU por vez.** Antes de começar, olhe `~/GPU_EM_USO.txt` e a lista de processos (`remoto.py status`).
+3. **Quem usa a fila não precisa combinar horário.** `scripts/vm/fila.sh` espera o job de quem estiver em outra pasta e avisa em `~/GPU_EM_USO.txt` o que ela está rodando.
+4. **Ninguém encerra processo que não abriu.** A RAM do contêiner é de 9,3 GB: instalação e leitura pesada rodam sob o vigia, com teto baixo (`vmlib.py watch --kill-pct 0.5`), para caírem antes do job do outro.
+
+O servidor desliga às 00:00 e às 12:00. Turno reservado liga sozinho; vaga livre num turno em andamento pode ser usada sem reserva. Depois de ligar, `bash scripts/vm/fila.sh` continua de onde parou.
+
+## Operar sem navegador
+
+`scripts/vm/remoto.py` usa a API do JupyterHub com o login do `.env` local (`JH_URL`, `JH_USER`, `JH_PASS`; a pasta vem de `JH_PROJETO`). Nada disso vai para o git.
+
+```bash
+python scripts/vm/remoto.py status                      # disco, RAM, GPU e jobs
+python scripts/vm/remoto.py codigo                      # manda src/, scripts/ e configs/ do último commit
+python scripts/vm/remoto.py exec "tail -5 reports/fila/fila.log"
+```
+
+Na VM, `COMMIT.txt` diz qual commit está rodando.
+
+## Ambientes em `~/envs` (micromamba, sem root)
+
+| Ambiente | Para quê |
+| --- | --- |
+| `~/venvs/lumi` | Treino e avaliação (PyTorch 2.14.1, sem kernels Mamba) |
+| `~/envs/mamba/envs/lumi-k` | O mesmo, com os kernels Mamba prontos do conda-forge (em teste) |
+| `~/envs/mamba/envs/llama` | `llama.cpp` com CUDA, para os geradores em 4 bits |
+
 ## Perguntas abertas
 
 Respondidas pelo kit de validação (MVP 1.5). Resultado em `reports/vm/relatorio.md`; até lá, tudo abaixo está **a confirmar pelo relatório**.

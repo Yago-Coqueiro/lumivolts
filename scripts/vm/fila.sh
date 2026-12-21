@@ -40,7 +40,7 @@ outro_job() {  # job de treino, geração ou avaliação rodando a partir de out
     [ "$(readlink "$p/cwd" 2>/dev/null)" = "$PWD" ] && continue
     comando="$(tr '\0' ' ' < "$p/cmdline" 2>/dev/null)"
     case "$comando" in
-      *"-m src.train."*|*"-m src.eval.run"*|*"-m src.infer.predict"*|*"-m src.data.make_qa"*|*"vmlib.py watch"*)
+      *"-m src.train."*|*"-m src.eval.run"*|*"-m src.infer.predict"*|*"-m src.data."*|*"vmlib.py watch"*)
         printf 'pid %s: %s' "${p#/proc/}" "${comando:0:110}"; return 0 ;;
     esac
   done

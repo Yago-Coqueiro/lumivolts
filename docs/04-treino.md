@@ -12,6 +12,28 @@
 - LoRA em bf16 (ADR-0002, aceito; substitui o QLoRA do ADR-0001 na parte do método).
 - SFT com loss **só na resposta** (o prompt é mascarado).
 - Thinking desligado no chat template; parada em `<|im_end|>` (id 11) além de `</s>`.
+- A partir do EXP-004, o treino usa **só a pergunta**, sem prompt de sistema (`prompt: oficial`), porque é o que o avaliador manda.
+
+## Fim da resposta
+
+O Lumi tem dois sinais de fim: o tokenizer diz que é `<|im_end|>` (id 11), a config do modelo diz `</s>` (id 2). O regulamento fala só em "token de fim do texto (EOS)", então não sabemos qual o avaliador usa.
+
+- O EXP-002 foi treinado só com `<|im_end|>`. Num avaliador que para em `</s>`, ele repete a resposta até o limite e o F1 cai de 0,29 para 0,09.
+- Solução, desde o EXP-004: `train.fim: ["<|im_end|>", "</s>"]`. O modelo aprende a escrever os dois em sequência. Quem para no primeiro nunca vê o segundo, e os dois somem quando os tokens especiais são removidos.
+
+## Velocidade
+
+| Configuração (PyTorch puro, sem kernels) | s por passo de 8 | Exemplos/s | VRAM |
+| --- | --- | --- | --- |
+| `chunk_size` 256 (padrão do Lumi), lote 2×4 | 4,79 | 1,67 | 8,3 GB |
+| **`chunk_size` 64, lote 2×4** | **2,89** | **2,77** | 8,2 GB |
+| `chunk_size` 32, lote 2×4 | 2,99 | 2,68 | 8,2 GB |
+| `chunk_size` 32, lote 8×1 | 3,28 | 2,44 | 9,5 GB |
+
+- A Mamba processa o texto em blocos de `chunk_size` posições e completa o último bloco com vazio. Nossos exemplos têm ~100 tokens: com blocos de 256, mais da metade da conta é vazio.
+- Bloco menor é a **mesma conta** em outra divisão. Conferido em 415 posições: o token escolhido é o mesmo em 99,3%, e o gradiente difere 2,7%, que é o arredondamento do bf16. `train.chunk_size: 64` só muda o treino; o modelo publicado mantém o valor original.
+- Medir de novo: `scripts/train/velocidade.py`, que confere a equivalência antes de medir.
+- Lote 8 sem gradient checkpointing não cabe nos 26 GB.
 
 ## Configuração de partida
 

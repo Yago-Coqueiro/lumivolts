@@ -9,7 +9,6 @@
 | `test.csv` | Organização | CSV | Regras da competição | Só inferência. Nunca rotular. |
 | Gerador de pares: Qwen3-8B (piloto, ADR-0004) | https://huggingface.co/Qwen/Qwen3-8B | pesos | Apache-2.0 | Só gera pares de treino a partir dos nossos chunks; nunca responde o `test.csv` |
 | Gerador de pares: Lumi-4B (piloto, ADR-0004) | https://huggingface.co/ceia-br/lumi-4b | pesos | a do modelo base | idem |
-| <externo> | <url> | | <licença> | |
 
 Nenhum dado externo entra no treino sem licença preenchida aqui. **Jusbrasil é proibido.**
 
@@ -108,11 +107,47 @@ Esse é o ponto que mais pesa na nota.
 
 - **Volume atual:** 4.226 pares de treino / 469 de validação (documentos não vistos) / 423 de validação de documentos vistos, tirados do treino (`data/processed/`, fora do git).
 
+## Catálogo dos documentos
+
+O modelo responde sem ver o documento: ele só liga a pergunta ao fato se já viu o documento **com aquele nome**. A prova escreve "REN ANEEL nº 1.170/2026" e "ND-5.31"; nossos pares diziam "Resolução Normativa nº 1170/2026" e "ND.5.31".
+
+- `python -m src.data.catalogo --config configs/catalogo.yaml` grava `data/interim/catalogo.jsonl`: para cada um dos 900 documentos, o nome usado na prova, os apelidos, o artigo (a/o), o assunto e a **prioridade**.
+- ANEEL: os nomes saem do metadado oficial. CEMIG: de uma tabela conferida no texto (38 dos 100 vêm sem título no arquivo).
+- 91 documentos ficam sem assunto, porque a ementa oficial não diz nada. Nenhum nome é usado por dois atos.
+
+| Prioridade | Documentos | Têm algum par hoje | Pares hoje |
+| --- | --- | --- | --- |
+| 1 · atos principais da ANEEL, sem despachos | 137 | 85 | 337 |
+| 1 · normas e manuais da CEMIG | 48 | 47 | 1.988 |
+| 2 · despachos da ANEEL | 290 | 149 | 646 |
+| 2 · especificações técnicas da CEMIG | 52 | 40 | 585 |
+| 3 · votos, notas técnicas e anexos da ANEEL | 373 | 266 | 1.139 |
+
+As 20 perguntas públicas da ANEEL são todas sobre atos da prioridade 1, que têm só 7% dos nossos pares. É o maior buraco dos dados, e o MVP 6.5 começa por ele.
+
+## Redações
+
+`python -m src.data.variar --config configs/variar.yaml` transforma os pares que já existem em perguntas no formato da prova, sem usar modelo nenhum.
+
+- **Por quê:** todos os 4.695 pares começam com "Segundo o documento X, …"; nas 40 perguntas públicas, isso acontece em 1. E o diagnóstico do EXP-002 mostrou que mudar só a redação derruba a nota ([`03-avaliacao.md`](03-avaliacao.md#o-que-limita-o-modelo-hoje-diagnóstico-do-exp-002-2112)). Na literatura, ver o mesmo fato em várias redações é o que faz o modelo guardar o fato, e não a frase ([Physics of LMs 3.1](https://arxiv.org/abs/2309.14316)).
+- Cada fato vira 3 perguntas, com o nome do documento no meio, no fim ou no começo, metade das vezes com o nome da prova e metade com um apelido.
+- **Pares por construção:** assunto, data do ato, data de publicação e período de contribuição saem do metadado oficial, então estão certos sem precisar de gerador.
+
+| Arquivo (`data/processed/`) | Conteúdo |
+| --- | --- |
+| `qa_train_prova.jsonl` | 12.261 perguntas de 4.107 fatos e 575 documentos (CEMIG 6.162, ANEEL 6.099); 854 por construção; 5,6% começam com "Segundo" |
+| `qa_val_vistos_prova.jsonl` | os 423 pares da `qa_val_vistos`, uma redação cada |
+| `qa_val_prova.jsonl` | os 469 pares da `qa_val`, uma redação cada |
+
+## Contaminação
+
+`src/data/contaminacao.py` tira do treino toda pergunta quase igual a uma do `test.csv` (Token F1 entre as duas perguntas ≥ 0,8). Nesta rodada saíram 2. O `test.csv` serve só para isso e para observar a **forma** das perguntas: nenhuma resposta dele é escrita, usada ou estimada.
+
 ## Validação local
 
 - Separada **por documento** (nenhum documento aparece em treino e validação ao mesmo tempo).
-- Tamanho: <N> pares, seed 42.
-- Ideia: escrever à mão um conjunto pequeno de perguntas **sobre os documentos** (não sobre o `test.csv`) para ter uma validação mais parecida com a real.
+- `qa_val` (469 pares de documentos que o treino não viu) e `qa_val_vistos` (423 fatos fora do treino, de documentos vistos), seed 42, com a versão `_prova` de cada uma.
+- Falta uma validação escrita no estilo da prova: a `val_prova` (MVP 6.5), feita por um gerador diferente do que faz o treino.
 
 ## Estatísticas
 
