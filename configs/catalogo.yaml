@@ -1,0 +1,214 @@
+# Catálogo dos documentos (docs/02-dados.md): como cada documento é chamado nas perguntas e em que ordem gerar pares.
+#   python -m src.data.catalogo --config configs/catalogo.yaml
+# O modelo responde sem ver o documento: ele só liga a pergunta ao fato se o nome usado na prova apareceu no treino.
+docs: data/interim/docs.jsonl
+saida: data/interim/catalogo.jsonl
+
+# ANEEL: o nome sai do tipo, do número e da data do metadado oficial.
+# {n} = número com ponto de milhar (1.170); {n0} = sem ponto (1170); {ano}; {data} = "6 de outubro de 2026".
+# A primeira forma é o nome principal; as outras são apelidos que valem para o mesmo ato.
+aneel:
+  Resolução Normativa:
+    artigo: a
+    prioridade: 1
+    nomes: ["REN ANEEL nº {n}/{ano}", "Resolução Normativa ANEEL nº {n}/{ano}", "REN nº {n}/{ano}",
+            "Resolução Normativa nº {n}/{ano}", "Resolução Normativa ANEEL nº {n}, de {data}"]
+  Resolução Homologatória:
+    artigo: a
+    prioridade: 1
+    nomes: ["Resolução Homologatória ANEEL nº {n}/{ano}", "REH ANEEL nº {n}/{ano}", "Resolução Homologatória nº {n}/{ano}",
+            "REH nº {n}/{ano}", "Resolução Homologatória ANEEL nº {n}, de {data}"]
+  Resolução Autorizativa:
+    artigo: a
+    prioridade: 1
+    nomes: ["Resolução Autorizativa ANEEL nº {n}/{ano}", "REA ANEEL nº {n}/{ano}", "Resolução Autorizativa nº {n}/{ano}",
+            "REA nº {n}/{ano}", "Resolução Autorizativa ANEEL nº {n}, de {data}"]
+  Aviso de Consulta Pública:
+    artigo: a
+    prioridade: 1
+    nomes: ["Consulta Pública ANEEL nº {n}/{ano}", "Consulta Pública nº {n}/{ano}", "CP ANEEL nº {n}/{ano}",
+            "Consulta Pública nº {n}/{ano} da ANEEL"]
+  Aviso de Tomada de Subsídios:
+    artigo: a
+    prioridade: 1
+    nomes: ["Tomada de Subsídios ANEEL nº {n}/{ano}", "Tomada de Subsídios nº {n}/{ano}", "TS ANEEL nº {n}/{ano}",
+            "Tomada de Subsídios nº {n}/{ano} da ANEEL"]
+  Portaria:
+    artigo: a
+    prioridade: 1
+    nomes: ["Portaria ANEEL nº {n}/{ano}", "Portaria nº {n}/{ano}", "Portaria nº {n}/{ano} da ANEEL",
+            "Portaria ANEEL nº {n}, de {data}"]
+  Portaria SNTEP:
+    artigo: a
+    prioridade: 1
+    nomes: ["Portaria SNTEP/MME nº {n}/{ano}", "Portaria SNTEP nº {n}/{ano}", "Portaria nº {n}/SNTEP/MME, de {data}"]
+  Portaria do Ministério de Minas e Energia:
+    artigo: a
+    prioridade: 1
+    nomes: ["Portaria MME nº {n}/{ano}", "Portaria do Ministério de Minas e Energia nº {n}/{ano}", "Portaria do MME nº {n}/{ano}"]
+  Portaria Conjunta:
+    artigo: a
+    prioridade: 1
+    nomes: ["Portaria Conjunta ANEEL nº {n}/{ano}", "Portaria Conjunta nº {n}/{ano}"]
+  Edital:
+    artigo: o
+    prioridade: 1
+    nomes: ["Edital ANEEL nº {n}/{ano}", "Edital nº {n}/{ano}", "Edital nº {n}/{ano} da ANEEL"]
+  Leilão:
+    artigo: o
+    prioridade: 1
+    nomes: ["Leilão ANEEL nº {n}/{ano}", "Leilão nº {n}/{ano}", "Leilão nº {n}/{ano} da ANEEL"]
+  Extrato de Contrato:
+    artigo: o
+    prioridade: 1
+    nomes: ["Extrato de Contrato ANEEL nº {n}/{ano}", "Extrato de Contrato nº {n}/{ano}", "Contrato ANEEL nº {n}/{ano}"]
+  Despacho Sem Número MME:
+    artigo: o
+    prioridade: 1
+    nomes: ["Despacho MME nº {n}/{ano}", "Despacho do MME de {data}"]
+  Despacho SNTEP:
+    artigo: o
+    prioridade: 1
+    nomes: ["Despacho SNTEP/MME nº {n}/{ano}", "Despacho SNTEP nº {n}/{ano}"]
+  Despacho:
+    artigo: o
+    prioridade: 2
+    nomes: ["Despacho ANEEL nº {n}/{ano}", "Despacho nº {n}/{ano}", "Despacho nº {n}/{ano} da ANEEL", "Despacho ANEEL nº {n}, de {data}"]
+
+# Anexos da ANEEL: herdam o nome do ato ({ato} já vem com artigo contraído, ex.: "da REN ANEEL nº 1.170/2026").
+# O rótulo do anexo vem do metadado; a primeira regra que casar vale.
+anexos:
+  prioridade: 3
+  regras:
+    - {se: '^(resumo|reusmo)\b', artigo: o, nome: "resumo {ato}"}
+    - {se: '^(voto|vistas?)\b', artigo: o, nome: "voto {ato}"}
+    - {se: '^retificad', artigo: a, nome: "versão retificada {ato}"}
+    - {se: 'nota t[ée]cnica\D*(?P<num>\d+)\D+(?P<anon>\d{4})', artigo: a, nome: "Nota Técnica ANEEL nº {num}/{anon}, {ato_no_anexo}"}
+    - {se: '.', artigo: o, nome: 'anexo "{rotulo}" {ato}'}
+  # anexo técnico que é a própria norma aprovada (ex.: Submódulo 1.4 da REN 1.169): vale como documento principal
+  principais: ['^anexo t[ée]cnico']
+
+# CEMIG: o nome do arquivo vem sem título em 38 dos 100 documentos. Nome, código e assunto conferidos no texto de cada um.
+# chave = começo do id do documento. `nomes`: a primeira forma é a principal. `assunto` descreve o documento em uma frase nominal.
+cemig:
+  prioridade_por_tipo: {normas_tecnicas: 1, plano_emergencial: 1, extracao: 1, especificacoes_tecnicas: 2}
+  # famílias: {c} é o código com as grafias que as próprias normas usam
+  familias:
+    ND: {artigo: a, nomes: ["ND-{c}", "ND-{c} da Cemig D", "ND {c}", "norma ND-{c} da Cemig", "Norma de Distribuição ND-{c}", "ND-{c} da Cemig"]}
+    ED: {artigo: a, nomes: ["ED-{c}", "ED-{c} da Cemig", "ED {c}", "norma ED-{c} da Cemig"]}
+    ET: {artigo: a, nomes: ["especificação técnica {c} da Cemig", "especificação {c}", "especificação técnica {c}", "ET {c} da Cemig"]}
+    RT: {artigo: o, nomes: ["relatório {c} da Cemig", "relatório técnico {c}", "documento {c} da Cemig"]}
+    DP: {artigo: o, nomes: ["desenho padrão {c} da Cemig", "padrão {c} da Cemig", "documento {c} da Cemig"]}
+    LD: {artigo: o, nomes: ["documento {c} da Cemig", "critério {c} da Cemig D", "documento {c}"]}
+  documentos:
+    # normas de distribuição (ND) e estudos de distribuição (ED)
+    "ND 2.1 –": {familia: ND, codigo: "2.1", assunto: "Instalações Básicas de Redes de Distribuição Aéreas Urbanas"}
+    "ND 2.10 –": {familia: ND, codigo: "2.10", assunto: "Instalações Básicas de Linhas e Redes de Distribuição Compactas de 24,2 e 36,2 kV"}
+    "ND 2.13 –": {familia: ND, codigo: "2.13", assunto: "Instalações Básicas de Linhas e Redes de Distribuição Aéreas Rurais – 34,5 kV"}
+    "ND 2.2 –": {familia: ND, codigo: "2.2", assunto: "Instalações Básicas de Redes de Distribuição Aéreas Rurais"}
+    "ND 2.3 –": {familia: ND, codigo: "2.3", assunto: "Instalações Básicas de Redes de Distribuição Subterrâneas"}
+    "ND 2.4 –": {familia: ND, codigo: "2.4", assunto: "Instalações Básicas de Redes de Distribuição Aéreas Urbanas – 23,1 kV"}
+    "ND 2.7": {familia: ND, codigo: "2.7", assunto: "Instalações Básicas de Redes de Distribuição Aéreas Isoladas"}
+    "ND 2.9 –": {familia: ND, codigo: "2.9", assunto: "Instalações Básicas de Redes de Distribuição Compactas"}
+    "ND 3.1": {familia: ND, codigo: "3.1", assunto: "Projetos de Redes de Distribuição Aéreas Urbanas"}
+    "ND 3.3 –": {familia: ND, codigo: "3.3", assunto: "Projetos de Redes de Distribuição Subterrâneas"}
+    "ND 3.5 –": {familia: ND, codigo: "3.5", assunto: "Projetos de Redes de Distribuição Subterrâneas para Atendimento a Condomínios e Loteamentos"}
+    "ND 4.15 –": {familia: ND, codigo: "4.15", assunto: "Proteção de Sobrecorrentes do Sistema de Distribuição de Média Tensão da Cemig"}
+    "ND 6.6 –": {familia: ND, codigo: "6.6", assunto: "Compartilhamento de Postes das Redes de Distribuição de 15 kV, 24,2 kV e 36,2 kV"}
+    "ND 9.3 –": {familia: ND, codigo: "9.3", assunto: "Programa Minas Trifásico"}
+    "_ ND.5.1": {familia: ND, codigo: "5.1", assunto: "Fornecimento de Energia Elétrica em Tensão Secundária – Rede de Distribuição Aérea – Edificações Individuais"}
+    "_ ND.5.2 –": {familia: ND, codigo: "5.2", assunto: "Fornecimento de Energia Elétrica em Tensão Secundária – Rede de Distribuição Aérea – Edificações Coletivas"}
+    "_ ND.5.3 –": {familia: ND, codigo: "5.3", assunto: "Fornecimento de Energia Elétrica em Média Tensão – Rede de Distribuição Aérea ou Subterrânea"}
+    "ND.5.30 –": {familia: ND, codigo: "5.30", assunto: "Requisitos para a Conexão de Acessantes ao Sistema de Distribuição Cemig D – Conexão em Baixa Tensão"}
+    "ND.5.31 –": {familia: ND, codigo: "5.31", assunto: "Requisitos para Conexão de Acessantes Produtores de Energia Elétrica ao Sistema de Distribuição da Cemig D – Média Tensão"}
+    "ND.5.32 –": {familia: ND, codigo: "5.32", assunto: "Requisitos para a Conexão de Acessantes Produtores de Energia Elétrica ao Sistema de Distribuição Cemig – Conexão em Alta Tensão"}
+    "ND.5.33": {familia: ND, codigo: "5.33", assunto: "Requisitos para a Conexão de Consumidores ao Sistema de Distribuição Cemig – Conexão em Alta Tensão"}
+    "ND.5.35 –": {familia: ND, codigo: "5.35", assunto: "Requisitos para o Fornecimento de Energia Elétrica para o Serviço Público de Iluminação Pública"}
+    "ND.5.5 –": {familia: ND, codigo: "5.5", assunto: "Fornecimento de Energia Elétrica em Tensão Secundária – Rede de Distribuição Subterrânea"}
+    "ED-5-58-3-": {familia: ED, codigo: "5.58", assunto: "critérios e procedimentos para análise e correção dos impactos devidos à conexão de cargas e equipamentos potencialmente perturbadores"}
+    "ED-5.57 –": {familia: ED, codigo: "5.57", assunto: "caracterização de cargas potencialmente perturbadoras"}
+
+    # manuais, planos e cartilhas: a prova usa o nome comum, não um código
+    "PEC 11 –": {artigo: o, nomes: ["PEC-11 da Cemig", "PEC 11", "PEC-11", "manual PEC-11 da Cemig"], assunto: "materiais e equipamentos aprovados para padrões de entrada"}
+    "Manual do usuário –": {artigo: o, nomes: ["manual do APR Web da Cemig", "manual do APR Web", "manual do usuário do sistema APR Web", "Manual do Usuário do APR Web da Cemig"], assunto: "análise de projetos particulares pela internet no sistema APR Web"}
+    "Análise de projetos e": {artigo: o, nomes: ["manual do PART Web da Cemig", "manual do PART Web", "manual do sistema PART Web"], assunto: "análise de projetos e acompanhamento de execução de obras pela internet"}
+    "Plano de ocupação da infraestrutura da": {artigo: o, nomes: ["plano de ocupação da Cemig Distribuição", "plano de ocupação da infraestrutura da Cemig Distribuição S.A.", "Plano de Ocupação de Infraestrutura da Cemig D"], assunto: "compartilhamento da infraestrutura de distribuição da Cemig Distribuição S.A."}
+    "Plano de ocupação de infraestrutura da": {artigo: o, nomes: ["plano de ocupação da Cemig Geração e Transmissão", "plano de ocupação de infraestrutura da Cemig Geração e Transmissão S.A.", "Plano de Ocupação de Infraestrutura da Cemig GT"], assunto: "compartilhamento da infraestrutura da Cemig Geração e Transmissão S.A."}
+    "plano-emergencial-": {artigo: o, nomes: ["plano emergencial de gestão de excedentes da Cemig D", "Plano Emergencial de Gestão de Excedentes de Energia na Rede de Distribuição da Cemig D", "plano emergencial da Cemig D"], assunto: "gestão de excedentes de energia na rede de distribuição da Cemig D"}
+    "Sistema de medição para": {artigo: o, nomes: ["documento da Cemig sobre o Sistema de Medição para Faturamento (SMF) em consumidores livres", "documento da Cemig sobre SMF em consumidores livres", "manual da Cemig sobre o sistema de medição para faturamento em consumidores livres"], assunto: "Sistema de Medição para Faturamento (SMF) em consumidores livres"}
+    "Cartilha Técnica – Modelo": {artigo: a, nomes: ["cartilha técnica da Cemig sobre estudo de coordenograma para injeção de potência em média tensão", "Cartilha Técnica da Cemig de modelo de estudo de coordenograma", "cartilha de coordenograma da Cemig para geração distribuída"], assunto: "modelo de estudo de coordenograma para solicitação de injeção de potência em média tensão (geração distribuída)"}
+    "Cartilha Técnica –": {artigo: a, nomes: ["cartilha técnica da Cemig sobre projeto de geração distribuída em média tensão", "Cartilha Técnica da Cemig de modelo básico de projeto de geração distribuída em média tensão", "cartilha da Cemig sobre modelo básico de projeto de geração distribuída"], assunto: "modelo básico de projeto de geração distribuída em média tensão"}
+
+    # linhas de distribuição e transmissão (30.000) e projetos (22.000)
+    "30.000-PA_LS-53a –": {familia: LD, codigo: "30.000-PA/LS-53a", assunto: "requisitos básicos para recebimento de documentos destinados a estudos de interferências e travessias"}
+    "30.000-PE_LS-5621e –": {familia: LD, codigo: "30.000-PE/LS-5621e", assunto: "critérios de interferências com faixas de linhas de distribuição e transmissão"}
+    "30.000-PE_LS-5813a –": {familia: LD, codigo: "30.000-PE/LS-5813a", assunto: "procedimento para apresentação de projetos de cruzamento de linhas de transmissão com linhas da Cemig D"}
+    "EA_EA-12254": {familia: ET, codigo: "22.000-EA/EA-12254", assunto: "projeto elétrico e eletromecânico de subestações de clientes"}
+
+    # relatórios que complementam as normas
+    "AD_ES 2013b –": {familia: RT, codigo: "02.111-AD/ES-2013b", assunto: "instalações básicas de redes e linhas de distribuição 34,5 kV com alto desempenho"}
+    "AD_ES 3003b –": {familia: RT, codigo: "02.111-AD/ES-3003b", assunto: "travessia de linhas de distribuição ou transmissão de outras concessionárias sobre as redes de distribuição até 36,2 kV da Cemig Distribuição"}
+    "ED_ES 02.111 –": {familia: RT, codigo: "02.111-ED/ES-2006", assunto: "critérios para redes compactas com cabo coberto de 240 mm²"}
+    "ED_ES 2007a –": {familia: RT, codigo: "02.111-ED/ES-2007a", assunto: "estruturas para instalação de religador trifásico automático e transformador monofásico 10 kVA em redes de distribuição aéreas rurais de 15 e 24,2 kV"}
+    "ED_ES 2007b –": {familia: RT, codigo: "02.111-ED/ES-2007b", assunto: "estruturas para instalação de religador trifásico automático e transformador monofásico 10 kVA em redes de distribuição aéreas rurais de 15 e 24,2 kV"}
+    "ED_ES 2008a –": {familia: RT, codigo: "02.111-ED/ES-2008a", assunto: "estrutura para instalação de religador trifásico automático em redes de distribuição aéreas rurais de 34,5 kV"}
+    "ED_ES-2011a – 2.111 –": {familia: RT, codigo: "02.111-ED/ES-2011a", assunto: "estruturas para instalação de religador trifásico automático em redes de distribuição aéreas urbanas de 15 e 24,2 kV"}
+    "ED_ES 3003 –": {familia: RT, codigo: "02.111-ED/ES-3003a", assunto: "novo padrão de travessias de redes de distribuição aéreas de 15 kV, 24,2 kV e 36,2 kV sobre estradas, ferrovias, rios e lagos"}
+    "ED_ES 3004a –": {familia: RT, codigo: "02.111-ED/ES-3004a", assunto: "largura da faixa de segurança e utilização de anteparo para redes de distribuição em áreas com plantio de eucalipto e reflorestamento"}
+    "PE_EA 3001a –": {familia: RT, codigo: "02.111-PE/EA-3001a", assunto: "critérios para atendimento a condomínios com redes de distribuição aéreas"}
+    "EG_RD 3202 –": {familia: RT, codigo: "02.111-EG/RD-3202", assunto: "critérios e procedimentos para elaboração de projetos de travessias"}
+    "02.111-ED_ES-RT-117": {familia: RT, codigo: "02.111-ED/ES-RT-117", assunto: "padrão de atendimento a edificações coletivas com equipamentos em pedestal"}
+    "relatorio-Detectores-": {familia: RT, codigo: "02.111-ED/ES-RT-113b", assunto: "detectores de tensão para uso no capacete"}
+
+    # especificações técnicas
+    "02.111 OP_APET-001 –": {familia: ET, codigo: "02.111-OP/AP-ET-001b", assunto: "controlador automático para bancos de capacitores de subestações"}
+    "02.111- OP_AP-198 –": {familia: ET, codigo: "02.111-OP/AP-198", assunto: "Sistema de Automação de Subestações (SAS)"}
+    "02.111- OP_AP-199 –": {familia: ET, codigo: "02.111-OP/AP-199", assunto: "Sistema de Automação de Subestações (SAS) para subestações modulares híbridas, GIS e de integração"}
+    "02.111- OP_AP-200 –": {familia: ET, codigo: "02.111-OP/AP-200", assunto: "Sistema de Automação de Subestações (SAS) para subestações compactas integradas"}
+    "02.111-AD_ES-ET-021 –": {familia: ET, codigo: "02.111-AD/ES-ET-021", assunto: "requisitos do protocolo IEC 60870-5-101 para integração ao xOMNI"}
+    "02.111-AD_ES-ET-025 –": {familia: ET, codigo: "02.111-AD/ES-ET-025", assunto: "requisitos de implementação da norma IEC 61850 em subestações da Cemig D"}
+    "02.111-OP_AP190 –": {familia: ET, codigo: "02.111-OP/AP-190", assunto: "conversor de interface serial RS232 para Ethernet em fibra ótica"}
+    "Painel de interface homem": {familia: ET, codigo: "02.111-AD/ES-ET-024", assunto: "Painel de Interface Homem-Máquina (PIHM) para subestações de distribuição"}
+    "AD_ES 122 –": {familia: ET, codigo: "02.111-AD/ES-122", assunto: "requisitos técnicos para homologação de postes de concreto para padrão de entrada"}
+    "AD_ES 22c –": {familia: ET, codigo: "02.111-AD/ES-22c", assunto: "alça pré-formada de serviço para cabo concêntrico"}
+    "AD_ES 28a –": {familia: ET, codigo: "02.111-AD/ES-28a", assunto: "cruzeta metálica de 4000 e 6000 mm"}
+    "AD_ES 30b –": {familia: ET, codigo: "02.111-AD/ES-30b", assunto: "blindagem metálica para as buchas de baixa tensão do transformador"}
+    "AD_ES 36b –": {familia: ET, codigo: "02.111-AD/ES-36b", assunto: "suporte do concentrador secundário do sistema de medição centralizada (SMC), acessório para quarta caixa em rede BT zero"}
+    "AD_ES 39c –": {familia: ET, codigo: "02.111-AD/ES-39c", assunto: "luva de emenda autotravante para cabo nu e cordoalha de aço"}
+    "AD_ES 40 –": {familia: ET, codigo: "02.111-AD/ES-40b", assunto: "subestação blindada metálica para entrada de energia elétrica em média tensão"}
+    "AD_ES 41 –": {familia: ET, codigo: "02.111-AD/ES-41b", assunto: "requisitos técnicos para homologação de subestação blindada metálica para entrada de energia elétrica em média tensão"}
+    "AD_ES 78b –": {familia: ET, codigo: "02.111-AD/ES-78b", assunto: "conector derivação de perfuração limitador de carga com reposição automática"}
+    "AD_ES 84b –": {familia: ET, codigo: "02.111-AD/ES-84b", assunto: "espaçador monofásico autotravante para rede compacta"}
+    "AD_ES 85a –": {familia: ET, codigo: "02.111-AD/ES-85a", assunto: "espaçador de polietileno de alta densidade com travas para cabos cobertos de 50 mm² e 150 mm²"}  # sem título legível no PDF; deduzido da aplicação e dos ensaios
+    "AD_ES 94 –": {familia: ET, codigo: "02.111-AD/ES-94", assunto: "requisitos técnicos para homologação de postes de aço para padrão de entrada"}
+    "AD_ES 95 –": {familia: ET, codigo: "02.111-AD/ES-95", assunto: "requisitos técnicos para homologação de haste de aterramento para padrão de entrada"}
+    "ED_CE 60c-": {familia: ET, codigo: "02.111-ED/CE-60c", assunto: "Quadros de Distribuição em Pedestal (QDP) de 0,6/1 kV para redes de distribuição subterrâneas"}
+    "ED_ES 1b –": {familia: ET, codigo: "02.111-ED/ES-1b", assunto: "indicador de falta de corrente para redes de distribuição aéreas"}
+    "Testador-de-cordas-": {artigo: o, nomes: ["relatório da Cemig sobre o testador de cordas e bastões isolantes", "relatório do testador de cordas e bastões isolantes da Cemig", "relatório sobre testador de cordas e bastões isolantes"], assunto: "testador de cordas e bastões isolantes"}
+    "PA_EA 33-": {familia: ET, codigo: "02.111-PA/EA-33c", assunto: "requisitos técnicos para homologação e pré-homologação de disjuntores de baixa tensão"}
+    "PE_EA 06 –": {familia: ET, codigo: "02.111-PE/EA-6c", assunto: "caixas metálicas para medição e proteção, proteção geral e derivação"}
+    "PE_EA 07 –": {familia: ET, codigo: "02.111-PE/EA-7b", assunto: "requisitos técnicos para homologação e pré-homologação de caixas metálicas para medição e proteção, proteção geral e derivação"}
+    "PE_EA 08 –": {familia: ET, codigo: "02.111-PE/EA-8b", assunto: "padrões pré-fabricados em aço e concreto"}
+    "PE_EA 09 –": {familia: ET, codigo: "02.111-PE/EA-9b", assunto: "disjuntores de baixa tensão IEC"}
+    "PE_EA 21 –": {familia: ET, codigo: "02.111-PE/EA-21a", assunto: "requisitos técnicos para homologação e pré-homologação de padrões pré-fabricados em aço e concreto"}
+    "PE_EA 24 –": {familia: ET, codigo: "02.111-PE/EA-24c", assunto: "caixas de policarbonato para medição e proteção, proteção geral e barramentos"}
+    "PE_EA 25 –": {familia: ET, codigo: "02.111-PE/EA-25a", assunto: "requisitos técnicos para homologação de caixas de policarbonato para medição e proteção, proteção geral e derivação"}
+    "TD_AT 24c –": {familia: ET, codigo: "02.111-TD/AT-24c", assunto: "poste de PRFV (poliéster reforçado com fibra de vidro)"}
+    "TD_AT 9A –": {familia: ET, codigo: "02.111-TD/AT-9A", assunto: "alicate volt-amperímetro digital categoria IV"}
+
+    # desenhos padrão (uma ou duas folhas)
+    "Bastao-alavanca-": {familia: DP, codigo: "02.111-ED/ES-DP-108", assunto: "bastão alavanca com tirante de náilon para movimentação de poste"}
+    "Braço tipo C –": {familia: DP, codigo: "02.111-EG/RD-66g", assunto: "braço tipo C para rede de distribuição protegida (RDP)"}
+    "desenho-tecnico-do-Testador": {familia: DP, codigo: "02.111-ED/ES-DP-121", assunto: "testador de cordas e bastões isolantes"}
+    "ED_ES DP 105 –": {familia: DP, codigo: "02.111-ED/ES-DP-105a", assunto: "cabeçote polimérico para instalação de espaçadores em rede de baixa tensão"}
+    "ED_ES_DP_106-": {familia: DP, codigo: "02.111-ED/ES-DP-106", assunto: "conector derivação de perfuração para rede de distribuição compacta de 15 kV e 25 kV"}
+    "EDES-DP-119": {familia: DP, codigo: "02.111-ED/ES-DP-119", assunto: "testador de fases digital para medição direta de 1 kV a 40 kV sem uso de bastão extensor"}
+    "EG_PR 26g –": {familia: DP, codigo: "02.111-EG/PR-26g", assunto: "braço suporte tipo J para rede de distribuição protegida (RDP)"}
+    "EG_RD 49e –": {familia: DP, codigo: "02.111-EG/RD-49e", assunto: "conector derivação de cunha de alumínio com estribo"}
+    "EG_RD 67e –": {familia: DP, codigo: "02.111-EG/RD-67e", assunto: "braço tipo L para rede de distribuição protegida (RDP)"}
+    "TD_AT 20c –": {familia: DP, codigo: "02.111-TD/AT-20c", assunto: "conector terminal para bucha"}
+    "TD_AT 22d –": {familia: DP, codigo: "02.111-TD/AT-22d", assunto: "conector derivação de perfuração para rede de distribuição subterrânea"}
+    "TD_AT 27c –": {familia: DP, codigo: "02.111-TD/AT-27c", assunto: "poste de PRFV de topo quadrado"}
+    "TD_AT 28e –": {familia: DP, codigo: "02.111-TD/AT-28e", assunto: "poste de PRFV de seção circular"}
+    "TD_AT 2d –": {familia: DP, codigo: "02.111-TD/AT-2d", assunto: "cruzeta metálica"}
+    "TD_AT 58 –": {familia: DP, codigo: "02.111-TD/AT-58c", assunto: "poste de aço para padrão de entrada"}

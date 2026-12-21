@@ -4,7 +4,9 @@
 !.env.example
 *.key
 
-# dados e artefatos pesados
+# dados e artefatos pesados (os zips dos documentos baixados do Kaggle ficam na raiz do computador, nunca no git)
+/aneel.zip
+/cemig.rar
 data/**
 !data/**/
 !data/**/.gitkeep

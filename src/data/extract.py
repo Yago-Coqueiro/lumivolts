@@ -555,7 +555,7 @@ def extrair(
             yield (
                 None,
                 _falha(
-                    str(p.relative_to(raiz)),
+                    p.relative_to(raiz).as_posix(),
                     f,
                     "desconhecido",
                     f"{type(e).__name__}: {e}",
@@ -604,7 +604,7 @@ def extrair(
 def _tentar(
     fonte: str, p: Path, fmt: str, raiz: Path, pai: dict, pdf_cemig: dict, cfg: dict
 ) -> tuple[dict | None, dict | None]:
-    origem = str(p.relative_to(raiz))
+    origem = p.relative_to(raiz).as_posix()
     try:
         doc = _extrair_um(fonte, p, fmt, origem, pai, pdf_cemig, cfg)
     except Exception as e:  # noqa: BLE001 — um arquivo ruim não derruba o resto
