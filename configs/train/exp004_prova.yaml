@@ -1,0 +1,36 @@
+# EXP-004 (MVP 6 Etapa E): os fatos do EXP-002 no formato da prova.
+# Muda o texto das perguntas (nome e posição do documento, 3 redações por fato), o prompt (só a pergunta, como o
+# avaliador oficial manda) e o fim da resposta. Dados: python -m src.data.variar --config configs/variar.yaml
+infer_config: configs/infer_oficial.yaml   # modelo, revisão, dtype e o prompt "oficial" (só a pergunta)
+prompt: oficial
+seed: 42
+device: cuda
+output_dir: outputs/exp-004
+
+lora:                                # igual ao EXP-002
+  r: 16
+  alpha: 32
+  dropout: 0.05
+  target_modules: [q_proj, k_proj, v_proj, o_proj, in_proj, up_proj, down_proj]
+
+train:
+  lr: 2.0e-4
+  epochs: 4                          # 3 redações x 4 épocas = 12 leituras por fato; o EXP-002 teve 3 (a 1ª época aqui)
+  max_steps: -1
+  batch_size: 2
+  grad_accum: 4                      # efetivo = 8
+  max_seq_len: 1024
+  warmup_ratio: 0.03
+  scheduler: cosine
+  gradient_checkpointing: true
+  chunk_size: 64                     # mesma conta da Mamba em pedaços menores: 1,66x mais rápido (velocidade_venv.json)
+  fim: ["<|im_end|>", "</s>"]        # serve para o avaliador que para em qualquer um dos dois
+  logging_steps: 25
+  save_steps: 150                    # checkpoint a cada ~7 min, para retomar com --resume
+  save_total_limit: 2
+  eval_steps: 1533                   # uma vez por época: no EXP-002, 29 avaliações levaram 36 min
+  salvar_por_epoca: true
+
+data:
+  train: data/processed/qa_train_prova.jsonl         # 12.261 perguntas de 4.107 fatos; nenhum documento da qa_val
+  val: data/processed/qa_val_prova.jsonl

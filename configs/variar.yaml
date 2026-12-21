@@ -1,0 +1,47 @@
+# Redações no formato da prova (docs/02-dados.md, "Redações"). Sem GPU:
+#   python -m src.data.variar --config configs/variar.yaml
+seed: 42
+docs: data/interim/docs.jsonl
+chunks: data/interim/chunks.jsonl
+catalogo: data/interim/catalogo.jsonl
+qa_config: configs/qa.yaml            # de lá vem a regra que montou "Segundo o <documento>, ..."
+
+# Molde → peso. {Q}/{q} = a pergunta com ou sem maiúscula; {o_nome} "a ND-5.31"; {no_nome} "na ND-5.31"; {do_nome} "da ND-5.31".
+# A proporção segue a FORMA das 40 perguntas públicas: nome no meio ou no fim na maioria, "Na X, ..." em 4, "Segundo" em 1.
+moldes:
+  "{Q} {no_nome}?": 4
+  "{Q}, segundo {o_nome}?": 3
+  "{No_nome}, {q}?": 3
+  "{Q}, conforme {o_nome}?": 2
+  "{Q}, de acordo com {o_nome}?": 2
+  "De acordo com {o_nome}, {q}?": 1
+  "Conforme {o_nome}, {q}?": 1
+  "Segundo {o_nome}, {q}?": 1
+peso_nome_principal: 0.5              # metade das redações com o nome da prova; o resto, com os apelidos
+
+construcao:
+  prioridade_max: 1                   # atos principais da ANEEL sem despachos e normas/manuais da CEMIG
+  max_palavras_assunto: 60
+  assunto:                            # pergunta sobre o assunto, por tipo; {do_nome}/{o_nome} vêm do catálogo
+    Aviso de Consulta Pública: "qual é o objetivo {do_nome}"
+    Aviso de Tomada de Subsídios: "qual é o objeto {do_nome}"
+    Extrato de Contrato: "qual é o objeto {do_nome}"
+    Leilão: "qual é o objeto {do_nome}"
+    padrao: {aneel: "o que dispõe {o_nome}", cemig: "qual é o assunto {do_nome}"}
+
+contaminacao:
+  publicas: data/raw/test.csv         # só para TIRAR do treino pergunta quase igual a uma da prova; nenhuma resposta é usada
+  limite: 0.8                         # Token F1 entre as duas perguntas
+
+conjuntos:
+  - entrada: data/processed/qa_train_menos_vistos.jsonl
+    saida: data/processed/qa_train_prova.jsonl
+    redacoes: 3
+    por_construcao: true
+    sem_docs_de: data/processed/qa_val.jsonl      # a qa_val mede documentos que o treino não viu
+  - entrada: data/processed/qa_val_vistos.jsonl
+    saida: data/processed/qa_val_vistos_prova.jsonl
+    redacoes: 1
+  - entrada: data/processed/qa_val.jsonl
+    saida: data/processed/qa_val_prova.jsonl
+    redacoes: 1

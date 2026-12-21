@@ -76,7 +76,7 @@ def entrada_do_ato(doc: dict[str, Any], tipos: dict[str, Any]) -> dict[str, Any]
 
 
 def entrada_do_anexo(doc: dict[str, Any], ato: dict[str, Any], cfg: dict[str, Any]) -> dict[str, Any]:
-    """O anexo é chamado pelo rótulo e pelo ato: "voto da REN ANEEL nº 1.170/2026"."""
+    """O anexo é chamado pelo rótulo e pelo ato ("voto da REN ANEEL nº 1.170/2026"); resumo e retificação, só pelo ato."""
     rotulo = (doc["titulo"] or "").split(" · ", 1)[-1].strip()
     principal = any(re.search(p, rotulo, re.IGNORECASE) for p in cfg["principais"])
     for regra in cfg["regras"]:
@@ -86,12 +86,12 @@ def entrada_do_anexo(doc: dict[str, Any], ato: dict[str, Any], cfg: dict[str, An
     else:
         raise ValueError(f"{doc['id']}: rótulo {rotulo!r} sem regra em configs/catalogo.yaml")
     nomes = [
-        regra["nome"].format(rotulo=rotulo, ato=contrair("de", ato["artigo"], n), ato_no_anexo=f"anexa {contrair('a', ato['artigo'], n)}",
-                             **m.groupdict())
+        regra["nome"].format(rotulo=rotulo, mesmo=n, ato=contrair("de", ato["artigo"], n),
+                             ato_no_anexo=f"anexa {contrair('a', ato['artigo'], n)}", **m.groupdict())
         for n in (ato["nome"], *ato["apelidos"])
     ]
     return {"doc_id": doc["id"], "fonte": "aneel", "tipo": doc["tipo"], "parte": "anexo", "ato": doc["ato"],
-            "nome": nomes[0], "artigo": regra["artigo"], "apelidos": nomes[1:], "assunto": ato["assunto"],
+            "nome": nomes[0], "artigo": regra.get("artigo", ato["artigo"]), "apelidos": nomes[1:], "assunto": ato["assunto"],
             "prioridade": 1 if principal else cfg["prioridade"]}
 
 
@@ -123,12 +123,12 @@ def montar(docs: Iterable[dict[str, Any]], cfg: dict[str, Any]) -> list[dict[str
 
 
 def nomes_repetidos(catalogo: list[dict[str, Any]]) -> dict[str, list[str]]:
-    """Nome → documentos, quando o mesmo nome aponta para mais de um documento."""
-    donos: dict[str, list[str]] = collections.defaultdict(list)
+    """Nome → atos, quando o mesmo nome aponta para atos diferentes (o resumo tem o nome do próprio ato)."""
+    donos: dict[str, set[str]] = collections.defaultdict(set)
     for e in catalogo:
         for n in {e["nome"], *e["apelidos"]}:
-            donos[n].append(e["doc_id"])
-    return {n: ids for n, ids in donos.items() if len(ids) > 1}
+            donos[n].add(e["ato"])
+    return {n: sorted(ids) for n, ids in donos.items() if len(ids) > 1}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -148,7 +148,7 @@ def main(argv: list[str] | None = None) -> int:
     repetidos = nomes_repetidos(catalogo)
     log.info("%d de %d documentos no catálogo → %s", len(catalogo), len(docs), cfg["saida"])
     log.info("por prioridade: %s", dict(sorted(collections.Counter((e["prioridade"], e["fonte"]) for e in catalogo).items())))
-    log.info("sem assunto: %d; nomes que servem a mais de um documento: %d", sum(not e["assunto"] for e in catalogo), len(repetidos))
+    log.info("sem assunto: %d; nomes que servem a mais de um ato: %d", sum(not e["assunto"] for e in catalogo), len(repetidos))
     return 0
 
 

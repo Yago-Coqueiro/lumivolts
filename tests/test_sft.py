@@ -222,3 +222,40 @@ def test_sem_validacao_treina_sem_eval(tmp_path, modelo_mini):
     assert sft.main(args) == 0
     assert json.loads((out / "train.json").read_text())["exemplos_val"] == 0
     assert "eval_loss" not in (out / "loss.csv").read_text().split("\n", 1)[1]
+
+
+def test_fim_da_resposta_padrao_e_duplo():
+    icfg = {"stop_tokens": ["<|im_end|>", "</s>"]}
+    assert sft.fim_da_resposta({}, icfg) == "<|im_end|>"
+    assert sft.fim_da_resposta({"fim": ["<|im_end|>", "</s>"]}, icfg) == "<|im_end|></s>"
+
+
+def test_fim_duplo_vira_dois_tokens(modelo_mini):
+    from transformers import AutoTokenizer
+
+    tok = AutoTokenizer.from_pretrained(modelo_mini)
+    prompt = {"system": "", "user": "{question}"}
+    exs, _ = sft.tokenizar(tok, [{"pergunta": "Quem?", "resposta": "ONS"}], prompt, "<|im_end|></s>", 512)
+    alvo = [t for t in exs[0]["labels"] if t != -100]
+    assert alvo[-2:] == tok.convert_tokens_to_ids(["<|im_end|>", "</s>"])
+    assert tok.decode(alvo, skip_special_tokens=True) == "ONS"
+
+
+def test_config_da_prova_treina_com_chunk_menor(tmp_path, modelo_mini):
+    """exp004_prova.yaml de ponta a ponta no modelo mini: só a pergunta, fim duplo e chunk_size 64."""
+    cfg = yaml.safe_load(Path("configs/train/exp004_prova.yaml").read_text(encoding="utf-8"))
+    icfg = yaml.safe_load(Path(cfg["infer_config"]).read_text(encoding="utf-8"))
+    assert icfg["prompts"][cfg["prompt"]] == {"system": "", "user": "{question}"}
+    icfg["dtype"] = "float32"
+    (tmp_path / "infer.yaml").write_text(yaml.safe_dump(icfg, allow_unicode=True), encoding="utf-8")
+    cfg["infer_config"] = str(tmp_path / "infer.yaml")
+    cfg["train"].update(max_steps=2, grad_accum=1, gradient_checkpointing=False, eval_steps=1, save_steps=1)
+    cfg["data"] = {"train": str(_pares(tmp_path, "train", 6)), "val": str(_pares(tmp_path, "val", 2))}
+    (tmp_path / "train.yaml").write_text(yaml.safe_dump(cfg, allow_unicode=True), encoding="utf-8")
+    out = tmp_path / "exp"
+    args = ["--config", str(tmp_path / "train.yaml"), "--snapshot", str(modelo_mini),
+            "--device", "cpu", "--output-dir", str(out)]
+    assert sft.main(args) == 0
+    resumo = json.loads((out / "train.json").read_text(encoding="utf-8"))
+    assert resumo["fim"] == "<|im_end|></s>" and resumo["prompt"] == "oficial"
+    assert resumo["carga"]["chunk_size"].startswith("64 em ")

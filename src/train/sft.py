@@ -94,6 +94,15 @@ def juntar(lote: list[dict[str, list[int]]], pad_id: int) -> dict[str, Any]:
     }
 
 
+def fim_da_resposta(t: dict[str, Any], icfg: dict[str, Any]) -> str:
+    """Token(s) que fecham a resposta no treino: `train.fim` ou, sem ele, o primeiro stop token da inferência.
+
+    Os dois juntos (<|im_end|></s>) servem para qualquer avaliador: o tokenizer do Lumi diz que o EOS é
+    <|im_end|>, a config do modelo diz </s>. Quem para no primeiro nunca vê o segundo; quem só conhece </s>
+    precisa que o modelo o escreva, senão a resposta se repete até o limite de tokens (visto no EXP-002)."""
+    return "".join(t.get("fim") or icfg["stop_tokens"][:1])
+
+
 def salvar_por_epoca(transformers: Any, out: Path) -> Any:
     """Grava o adapter no fim de cada época em out/epoca-N: os checkpoints de passo giram
     (save_total_limit) e não caem na virada da época, e escolher épocas pede um adapter por época."""
@@ -160,11 +169,11 @@ def main(argv: list[str] | None = None) -> int:
                 allow_patterns=["*.json", "*.safetensors", "*.jinja", "tokenizer*"],
             )
         )
-    model, tok, info = carregar(snap, device=device, dtype=icfg["dtype"])
+    model, tok, info = carregar(
+        snap, device=device, dtype=icfg["dtype"], chunk_size=t.get("chunk_size")
+    )
     prompt = escolher(icfg, cfg["prompt"])
-    fim = icfg["stop_tokens"][
-        0
-    ]  # <|im_end|>: o modelo aprende a fechar o turno e parar sozinho
+    fim = fim_da_resposta(t, icfg)
     treino, desc_t = tokenizar(
         tok,
         ler_pares(Path(cfg["data"]["train"]), a.limit),
@@ -225,7 +234,7 @@ def main(argv: list[str] | None = None) -> int:
     pad_id = (
         tok.pad_token_id
         if tok.pad_token_id is not None
-        else tok.convert_tokens_to_ids(fim)
+        else tok.convert_tokens_to_ids(icfg["stop_tokens"][0])
     )
     args = transformers.TrainingArguments(
         output_dir=str(out),
@@ -245,7 +254,7 @@ def main(argv: list[str] | None = None) -> int:
         save_steps=t["save_steps"],
         save_total_limit=t["save_total_limit"],
         eval_strategy="steps" if val else "no",
-        eval_steps=t["save_steps"],
+        eval_steps=t.get("eval_steps", t["save_steps"]),
         bf16=icfg["dtype"] == "bfloat16",
         use_cpu=device == "cpu",
         report_to="none",
@@ -288,6 +297,8 @@ def main(argv: list[str] | None = None) -> int:
         "carga": info,
         "parcial": bool(a.limit),
         "config": a.config,
+        "prompt": cfg["prompt"],
+        "fim": fim,
         "revision": icfg["revision"],
     }
     (out / "train.json").write_text(

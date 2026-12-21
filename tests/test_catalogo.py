@@ -65,8 +65,8 @@ def test_despacho_vem_depois():
 
 @pytest.mark.parametrize("rotulo, nome, prioridade", [
     ("VOTO", "voto da REN ANEEL nº 1.170/2026", 3),
-    ("Reusmo", "resumo da REN ANEEL nº 1.170/2026", 3),
-    ("Retificado no D.O.U de 02.10.2026", "versão retificada da REN ANEEL nº 1.170/2026", 3),
+    ("Reusmo", "REN ANEEL nº 1.170/2026", 3),
+    ("Retificado no D.O.U de 02.10.2026", "REN ANEEL nº 1.170/2026", 3),
     ("Nota Tecnica n 1445-2026-sce-aneel", "Nota Técnica ANEEL nº 1445/2026, anexa à REN ANEEL nº 1.170/2026", 3),
     ("Anexo Técnico II - Subm 1.4 Responsabilidades", 'anexo "Anexo Técnico II - Subm 1.4 Responsabilidades" da REN ANEEL nº 1.170/2026', 1),
 ])
@@ -74,6 +74,11 @@ def test_anexo_herda_o_nome_do_ato(rotulo, nome, prioridade):
     e = montar([ato(), anexo(rotulo)], CFG)[1]
     assert e["nome"] == nome and e["prioridade"] == prioridade and e["ato"] == "aneel:1"
     assert len(e["apelidos"]) == 4
+
+
+def test_resumo_nao_conta_como_nome_repetido():
+    catalogo = montar([ato(), anexo("Resumo")], CFG)
+    assert catalogo[1]["artigo"] == "a" and nomes_repetidos(catalogo) == {}
 
 
 def test_cemig_usa_a_chave_mais_longa():

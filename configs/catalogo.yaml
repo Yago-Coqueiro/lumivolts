@@ -76,13 +76,14 @@ aneel:
     nomes: ["Despacho ANEEL nº {n}/{ano}", "Despacho nº {n}/{ano}", "Despacho nº {n}/{ano} da ANEEL", "Despacho ANEEL nº {n}, de {data}"]
 
 # Anexos da ANEEL: herdam o nome do ato ({ato} já vem com artigo contraído, ex.: "da REN ANEEL nº 1.170/2026").
-# O rótulo do anexo vem do metadado; a primeira regra que casar vale.
+# O rótulo do anexo vem do metadado; a primeira regra que casar vale. {mesmo} = o nome do ato, sem mudar nada:
+# o resumo e a retificação publicada no DOU são o próprio ato, e ninguém pergunta "no resumo da resolução".
 anexos:
   prioridade: 3
   regras:
-    - {se: '^(resumo|reusmo)\b', artigo: o, nome: "resumo {ato}"}
+    - {se: '^(resumo|reusmo)\b', nome: "{mesmo}"}
+    - {se: '^retificad', nome: "{mesmo}"}
     - {se: '^(voto|vistas?)\b', artigo: o, nome: "voto {ato}"}
-    - {se: '^retificad', artigo: a, nome: "versão retificada {ato}"}
     - {se: 'nota t[ée]cnica\D*(?P<num>\d+)\D+(?P<anon>\d{4})', artigo: a, nome: "Nota Técnica ANEEL nº {num}/{anon}, {ato_no_anexo}"}
     - {se: '.', artigo: o, nome: 'anexo "{rotulo}" {ato}'}
   # anexo técnico que é a própria norma aprovada (ex.: Submódulo 1.4 da REN 1.169): vale como documento principal

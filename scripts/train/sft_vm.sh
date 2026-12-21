@@ -15,7 +15,7 @@ case "$(basename "$CONFIG")" in
   *_teste.yaml) ;;
   *) [ -z "${LIMIT:-}" ] || { echo "LIMIT só com uma config *_teste.yaml (output_dir próprio): use CONFIG=configs/train/lora_bf16_teste.yaml"; exit 2; } ;;
 esac
-cd "$HOME/nlp-desafio"
+cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 mkdir -p reports/train
 RODADA="$(basename "$CONFIG" .yaml)${LIMIT:+_limit$LIMIT}"
 rm -f "reports/train/.done_sft_$RODADA"
