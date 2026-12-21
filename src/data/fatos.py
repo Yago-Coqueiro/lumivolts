@@ -47,6 +47,8 @@ dezessete dezoito dezenove vinte trinta quarenta cinquenta sessenta setenta oite
 trezentas quatrocentos quatrocentas quinhentos quinhentas seiscentos seiscentas setecentos setecentas oitocentos oitocentas novecentos
 novecentas mil e por vírgula inteiros zero meio meia"""
 NUMEROS = set(_EXTENSO.split())
+ANO = re.compile(r"(?:19|20)\d\d")
+LIGACAO = {"a", "o", "da", "do", "de", "das", "dos", "ao", "anexa", "anexo"}  # fora das palavras do tipo de um ato
 
 
 # ---------- alvos ----------
@@ -57,9 +59,15 @@ def eh_sumario(texto: str, maximo: float) -> bool:
     return bool(linhas) and sum(bool(PONTILHADO.search(ln)) for ln in linhas) / len(linhas) > maximo
 
 
+def secao_pulada(chunk: dict[str, Any], cfg: dict[str, Any]) -> bool:
+    """Seção que só rende fato inútil para a prova, como "Controle de Revisão" (data e letra de cada revisão)."""
+    secao = (chunk.get("secao") or "").lower()
+    return any(s in secao for s in cfg.get("pular_secao", ()))
+
+
 def elegivel(chunk: dict[str, Any], cfg: dict[str, Any]) -> bool:
     return (chunk["n_chars"] >= cfg["min_chars"] and not eh_sumario(chunk["texto"], cfg["max_pontilhado"])
-            and not any(s in chunk["texto"] for s in cfg["pular_se_contem"]))
+            and not any(s in chunk["texto"] for s in cfg["pular_se_contem"]) and not secao_pulada(chunk, cfg))
 
 
 def fim_de(texto: str, n: int) -> str:
@@ -227,17 +235,48 @@ def limpar_resposta(resposta: str) -> str:
     return r[:-1].rstrip() if r.endswith(".") and not r.endswith("..") else r
 
 
-def cita_o_documento(pergunta: str, alvo: Alvo) -> bool:
-    alvo_tokens = tokens(pergunta)
-    return any(contem_sequencia(tokens(nome), alvo_tokens) for nome in (alvo["nome"], *alvo["apelidos"]))
+def atos_do_nome(nome: str) -> list[tuple[list[str], str, str | None]]:
+    """Cada "<tipo> nº <número>[/<ano>]" do nome, sem "ANEEL": as palavras do tipo, o número e o ano, se houver.
+    "Nota Técnica ANEEL nº 11/2026, anexa ao Despacho ANEEL nº 3.853/2026" → (nota técnica, 11, 2026) e (despacho, 3853, 2026)."""
+    t, atos, inicio = [x for x in tokens(nome) if x != "aneel"], [], 0
+    for i in range(1, len(t) - 1):
+        if t[i] == "no" and t[i + 1][:1].isdigit():
+            ano = t[i + 2] if i + 2 < len(t) and ANO.fullmatch(t[i + 2]) else None
+            if tipo := [x for x in t[inicio:i] if x not in LIGACAO]:
+                atos.append((tipo, t[i + 1], ano))
+            inicio = i + (3 if ano else 2)
+    return atos
+
+
+def citacao(pergunta: str, alvo: Alvo) -> str | None:
+    """Como a pergunta cita o documento: "nome" (o nome, um apelido ou o nome sem a primeira palavra, como em
+    "documentação da Cemig sobre ..."), "ato" (um ato do nome pelo tipo e número, como "Nota Técnica ANEEL nº 11/2026"
+    para a nota anexa a um despacho, ou a portaria de um voto), "outro_ano" (esse ato com outro ano) ou None."""
+    todos = tokens(pergunta)
+    q, achou = [x for x in todos if x != "aneel"], None
+    for nome in (alvo["nome"], *alvo["apelidos"]):
+        t = tokens(nome)
+        if contem_sequencia(t, todos) or (len(t) > 5 and contem_sequencia(t[1:], todos)):
+            return "nome"
+        for tipo, numero, ano in atos_do_nome(nome):
+            for i in range(1, len(q) - 1):
+                if q[i] != "no" or q[i + 1] != numero or q[i - 1] not in tipo:
+                    continue
+                seguinte = q[i + 2] if i + 2 < len(q) else ""
+                if not (ano and ANO.fullmatch(seguinte) and seguinte != ano):
+                    return "ato"
+                if tipo[0] in q[max(0, i - 3) : i]:
+                    achou = "outro_ano"
+    return achou
 
 
 def ajeitar_pergunta(pergunta: str, alvo: Alvo) -> str:
     """Espaços, interrogação e, se a pergunta não cita o documento, "Segundo a <nome>, ..." na frente."""
     p = " ".join(pergunta.split()).rstrip("?. ") + "?"
-    if cita_o_documento(p, alvo):
+    if citacao(p, alvo) in ("nome", "ato"):
         return p
-    if len(p) > 1 and p[1].islower():
+    primeira = p.split(" ", 1)[0]
+    if len(primeira) == 1 or primeira[1:2].islower():  # "A que ..." → "a que ..."; sigla como "ONS" fica
         p = p[0].lower() + p[1:]
     return f"Segundo {alvo['artigo']} {alvo['nome']}, {p}"
 
@@ -293,7 +332,8 @@ def filtrar(brutos: Iterable[dict[str, Any]], alvos: dict[str, Alvo], gerador: s
                 n["perguntas_brutas"] += 1
                 pergunta = ajeitar_pergunta(p, alvo)
                 chave = (alvo["doc_id"], " ".join(normalize(pergunta)))
-                motivo = motivo_da_pergunta(pergunta, fato["resposta"], f) or ("pergunta_repetida" if chave in vistas else None)
+                motivo = (("documento_com_outro_ano" if citacao(p, alvo) == "outro_ano" else None)
+                          or motivo_da_pergunta(pergunta, fato["resposta"], f) or ("pergunta_repetida" if chave in vistas else None))
                 if motivo:
                     motivos[motivo] += 1
                     continue

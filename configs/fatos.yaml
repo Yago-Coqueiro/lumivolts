@@ -36,6 +36,7 @@ alvos:
   min_chars: 250                              # trecho menor quase nunca rende fato
   max_pontilhado: 0.3                         # mais linhas "Seção ...... 12" que isso: é sumário
   pular_se_contem: ["Documento assinado eletronicamente", "A autenticidade deste documento pode ser conferida"]
+  pular_secao: ["controle de revis", "histórico de revis"]   # data e letra de cada revisão: a prova não pergunta
   contexto_chars: 500                         # fim do trecho anterior, para o gerador não perder o fio
   chars_por_fato: 280                         # ~1.500 caracteres → 5 fatos
   abertura_chars: 4500                        # visão geral: começo do documento...

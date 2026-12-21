@@ -44,6 +44,11 @@ def test_sumario_e_trecho_curto_ficam_de_fora():
     assert F.elegivel(_chunk(0), CFG["alvos"])
 
 
+def test_controle_de_revisao_fica_de_fora_mas_indice_tecnico_nao():
+    assert not F.elegivel({**_chunk(0), "secao": "Anexo 3 – Controle de Revisão"}, CFG["alvos"])
+    assert F.elegivel({**_chunk(0), "secao": "7.2.3.4 Índice de Proteção Mecânico"}, CFG["alvos"])
+
+
 def test_alvo_do_trecho_leva_o_fim_do_anterior():
     anterior = _chunk(0, "inicio " + "palavra " * 200)
     alvo = F.alvo_do_trecho(_chunk(1), anterior, DOC, 5, CFG["alvos"])
@@ -111,6 +116,30 @@ def test_pergunta_sem_documento_ganha_o_nome():
     assert F.ajeitar_pergunta("Qual é o prazo", alvo) == "Segundo a REN ANEEL nº 1.234/2020, qual é o prazo?"
     assert F.ajeitar_pergunta("Qual é o prazo da REN ANEEL nº 1.234/2020 ?", alvo) == "Qual é o prazo da REN ANEEL nº 1.234/2020?"
     assert F.ajeitar_pergunta("ONS faz o quê?", alvo) == "Segundo a REN ANEEL nº 1.234/2020, ONS faz o quê?"
+    assert F.ajeitar_pergunta("A que se refere o prazo?", alvo) == "Segundo a REN ANEEL nº 1.234/2020, a que se refere o prazo?"
+
+
+@pytest.mark.parametrize("nome, artigo, pergunta", [
+    ("Nota Técnica ANEEL nº 11/2026, anexa ao Despacho ANEEL nº 3.853/2026", "a",
+     "Qual era a data prevista na Nota Técnica ANEEL nº 11/2026?"),
+    ("Resolução Autorizativa ANEEL nº 16.790/2026", "a", "Quando a Resolução Autorizativa nº 16.790, de 29 de setembro de 2026 entra em vigor?"),
+    ("Portaria SNTEP/MME nº 3.243/2026", "a", "Qual é o período do projeto na Portaria nº 3.243/2026?"),
+    ("voto da Portaria ANEEL nº 364/2026", "o", "Quando será o workshop citado na Portaria ANEEL nº 364/2026?"),
+    ("documento da Cemig sobre o Sistema de Medição para Faturamento (SMF) em consumidores livres", "o",
+     "Até quando o prazo fica suspenso na documentação da Cemig sobre o Sistema de Medição para Faturamento (SMF) em consumidores livres?"),
+])
+def test_pergunta_que_cita_o_documento_de_outro_jeito_nao_ganha_o_nome_de_novo(nome, artigo, pergunta):
+    assert F.ajeitar_pergunta(pergunta, _alvo(nome=nome, artigo=artigo, apelidos=[])) == pergunta
+
+
+def test_outro_ato_com_o_mesmo_numero_nao_conta_e_ano_errado_sai():
+    mme = _alvo(nome="Portaria MME nº 143/2026", artigo="a", apelidos=[])
+    assert F.ajeitar_pergunta("O que diz a Lei nº 143/2026?", mme) == "Segundo a Portaria MME nº 143/2026, o que diz a Lei nº 143/2026?"
+    assert F.citacao("A Portaria MME nº 143/2020 permite ajustar o cronograma por quais motivos?", mme) == "outro_ano"
+    assert F.citacao("Quem assina o Contrato nº 143/2020?", mme) is None
+    fatos = [_fato(perguntas=["Qual prazo a REN ANEEL nº 1.234/2019 dá para a vistoria?", "Qual é o prazo de resposta a um pedido de vistoria?"])]
+    aprovados, st = F.filtrar([_bruto(fatos)], {"aneel:1#0": _alvo()}, "g", CFG)
+    assert list(aprovados[0]["perguntas"]) == ["1"] and st["rejeitados"] == {"documento_com_outro_ano": 1}
 
 
 def test_filtrar_conta_motivos_e_guarda_so_o_que_presta():
