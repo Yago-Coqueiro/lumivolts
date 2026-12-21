@@ -149,15 +149,16 @@ As 20 perguntas públicas da ANEEL são todas sobre atos da prioridade 1, que t�
 | --- | --- | --- | --- |
 | `piloto` | mistura das fontes, para comparar os dois geradores nos mesmos alvos | 56 | 252 |
 | `p1-aneel` | atos principais da ANEEL, sem despachos | 536 | 4.435 |
-| `p1-cemig` | normas e manuais da CEMIG | 3.005 | 16.049 |
-| `p2` | despachos e especificações técnicas | 1.880 | 5.513 |
+| `p1-cemig` | normas e manuais da CEMIG | 2.973 | 15.885 |
+| `p2` | despachos e especificações técnicas | 1.878 | 5.508 |
 | `p3` | votos, notas técnicas e anexos | 2.186 | 4.322 |
 | `val` | sorteio para a `val_prova`, uma pergunta por fato | 220 | 438 |
 | `antigos` | os 3.803 fatos do Qwen3-8B, que passam só pela conferência | 2.190 | — |
 
 - **Alvo** é um trecho de até 2.000 caracteres ou a **visão geral** de um documento (o começo e a lista de seções e tabelas), de onde saem objetivo, escopo e vigência. Os atos prioritários da ANEEL têm 6 vezes menos texto que as normas da CEMIG e a prova pergunta igual dos dois, então cada trecho deles rende mais fatos.
-- **Geração:** saída em JSON garantida por esquema, no `llama-server` (`src/data/servidor.py`), só em `127.0.0.1`.
-- **Filtros sem modelo:** resposta e evidência presentes no trecho, resposta com até 35 palavras, pergunta que não entrega a resposta nem depende do trecho.
+- **Gerador:** o Gemma-4-26B-A4B gera o treino e o Qwen3.6-35B-A3B gera a `val_prova`. Os dois acertaram 50 de 50 fatos na conferência à mão; o Gemma dá respostas mais curtas e perguntas mais variadas ([ADR-0006](decisoes/0006-gerador-de-fatos.md)).
+- **Geração:** saída em JSON garantida por esquema, no `llama-server` (`src/data/servidor.py`), só em `127.0.0.1`. Trechos de "Controle de Revisão" não viram alvo.
+- **Filtros sem modelo:** resposta e evidência presentes no trecho, resposta com até 35 palavras, pergunta que não entrega a resposta nem depende do trecho. A pergunta que não cita o documento ganha "Segundo a <nome>," na frente. Citar pelo tipo e número ("Nota Técnica ANEEL nº 11/2026") ou pelo ato principal de um voto já conta como citar. Citar o mesmo ato com outro ano tira a pergunta.
 - **Conferência:** o gerador relê o trecho e responde cada pergunta sem ver a resposta (fica quem tem Token F1 ≥ 0,6). Depois julga cada par: certo, completo e claro. O fato precisa dos três votos.
 - **Montagem** (`src/data/montar.py`): junta os fatos aprovados e os pares por construção, troca o nome do documento pelos apelidos em parte das perguntas e tira do treino o que for repetido, contraditório ou quase igual ao `test.csv` e à `val_prova`.
 

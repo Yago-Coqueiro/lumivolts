@@ -4,8 +4,10 @@ import base64
 import gzip
 import hashlib
 import importlib.util
+import itertools
 import os
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -51,6 +53,60 @@ def test_sha256_confere_com_o_conteudo(tmp_path):
 def test_argumentos_invalidos_param_antes_do_login(args):
     with pytest.raises(SystemExit):
         remoto.main(args)
+
+
+@pytest.mark.parametrize("turnos, vaga_livre, pode", [
+    ([{"em_andamento": True, "minha": True, "vagas": 9, "ocupadas": 9}], False, True),     # nosso turno, mesmo cheio
+    ([{"em_andamento": True, "minha": False, "vagas": 9, "ocupadas": 2}], False, False),   # vaga livre só se pedida
+    ([{"em_andamento": True, "minha": False, "vagas": 9, "ocupadas": 2}], True, True),
+    ([{"em_andamento": True, "minha": False, "vagas": 9, "ocupadas": 9}], True, False),    # lotado
+    ([{"em_andamento": False, "minha": True, "vagas": 9, "ocupadas": 0}], True, False),    # turno que ainda não começou
+])
+def test_ligar_so_no_nosso_turno_ou_em_vaga_livre_pedida(monkeypatch, turnos, vaga_livre, pode):
+    vm = object.__new__(remoto.Vm)
+    monkeypatch.setattr(vm, "turnos", lambda: turnos, raising=False)
+    assert vm.pode_ligar(vaga_livre) is pode
+
+
+def _vm_de_mentira(estados, recusas=0):
+    feitos = []
+
+    class Falsa:
+        ligado = False
+
+        def servidor(self):
+            return next(estados)
+
+        def ligar(self, vaga_livre=False):
+            feitos.append(("ligar", vaga_livre))
+            if sum(f[0] == "ligar" for f in feitos) <= recusas:
+                raise SystemExit("sem vaga")
+
+        def abrir(self):
+            return True
+
+        def exec(self, comando, timeout=120):
+            feitos.append(("exec", comando))
+            return 0, "fila começou"
+
+    return Falsa, feitos
+
+
+def test_religar_espera_o_servidor_velho_cair_liga_outro_e_recomeca_a_fila():
+    depois = time.time() - 10
+    entrar, feitos = _vm_de_mentira(iter([depois - 3600, "desligado", "subindo", depois + 30]))
+    assert remoto.religar(entrar, depois, vaga_livre=True, pausa=0) == "fila começou"
+    assert feitos == [("ligar", True), ("exec", remoto.FILA)]  # o servidor velho não ganha fila
+
+
+def test_religar_tenta_de_novo_quando_falta_vaga_e_desiste_no_prazo():
+    depois = time.time() - 10
+    entrar, feitos = _vm_de_mentira(iter(["desligado", "desligado", depois + 1]), recusas=1)
+    assert remoto.religar(entrar, depois, vaga_livre=True, pausa=0) == "fila começou"
+    assert [f[0] for f in feitos] == ["ligar", "ligar", "exec"]
+    entrar, _ = _vm_de_mentira(itertools.repeat("desligado"), recusas=10**9)
+    with pytest.raises(SystemExit, match="não consegui religar"):
+        remoto.religar(entrar, depois, vaga_livre=True, prazo=0.05, pausa=0)
 
 
 def test_pacote_do_codigo_sai_de_um_commit():

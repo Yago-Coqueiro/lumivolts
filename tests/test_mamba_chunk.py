@@ -7,7 +7,7 @@ import pytest
 torch = pytest.importorskip("torch")
 transformers = pytest.importorskip("transformers")
 
-from src.model.load import mudar_chunk  # noqa: E402
+from src.model.load import mudar_chunk
 
 
 @pytest.fixture(scope="module")

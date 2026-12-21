@@ -29,7 +29,7 @@ A conta `time_7` é uma só: a mesma GPU, a mesma RAM e o mesmo disco para o tim
 3. **Quem usa a fila não precisa combinar horário.** `scripts/vm/fila.sh` espera o job de quem estiver em outra pasta e avisa em `~/GPU_EM_USO.txt` o que ela está rodando.
 4. **Ninguém encerra processo que não abriu.** A RAM do contêiner é de 9,3 GB: instalação e leitura pesada rodam sob o vigia, com teto baixo (`vmlib.py watch --kill-pct 0.5`), para caírem antes do job do outro.
 
-O servidor desliga às 00:00 e às 12:00. Turno reservado liga sozinho; vaga livre num turno em andamento pode ser usada sem reserva. Depois de ligar, `bash scripts/vm/fila.sh` continua de onde parou.
+O servidor desliga às 00:00 e às 12:00. O serviço de reservas dá 1/3 da GPU por turno de 12 h, até 3 turnos por dia e nunca dois seguidos; o servidor liga 10 min antes do turno, e a reserva não usada em 15 min vira vaga livre. Num turno em andamento, qualquer vaga livre pode ser usada sem reserva. Depois de ligar, `bash scripts/vm/fila.sh` continua de onde parou, e `remoto.py religar` faz as duas coisas sozinho na virada do turno.
 
 ## Operar sem navegador
 
@@ -37,6 +37,9 @@ O servidor desliga às 00:00 e às 12:00. Turno reservado liga sozinho; vaga liv
 
 ```bash
 python scripts/vm/remoto.py status                      # disco, RAM, GPU e jobs
+python scripts/vm/remoto.py turnos                      # turnos nossos e vagas livres
+python scripts/vm/remoto.py reservar "22/12 12:00"     # reserva um turno
+python scripts/vm/remoto.py religar "22/12 00:00" --vaga-livre   # espera a virada, religa e recomeça a fila
 python scripts/vm/remoto.py codigo                      # manda src/, scripts/ e configs/ do último commit
 python scripts/vm/remoto.py exec "tail -5 reports/fila/fila.log"
 ```

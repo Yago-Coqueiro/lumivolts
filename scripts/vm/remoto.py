@@ -4,6 +4,9 @@ Uso (login e senha saem do .env local: JH_URL, JH_USER, JH_PASS; nunca são impr
   python scripts/vm/remoto.py codigo                          # manda src/, scripts/ e configs/ do último commit
   python scripts/vm/remoto.py turnos                          # turnos reservados e livres
   python scripts/vm/remoto.py ligar                           # liga o servidor, se o turno atual é nosso
+  python scripts/vm/remoto.py ligar --vaga-livre              # ou numa vaga sobrando do turno em andamento
+  python scripts/vm/remoto.py reservar "22/12 12:00"          # reserva um turno (o serviço confere os limites)
+  python scripts/vm/remoto.py religar "22/12 00:00" --vaga-livre   # espera o fim do turno, religa e recomeça a fila
   python scripts/vm/remoto.py status                          # disco, RAM, GPU e jobs
   python scripts/vm/remoto.py exec "tail -5 reports/fila/fila.log"      # um comando na pasta do projeto
   python scripts/vm/remoto.py exec --arquivo diag.sh          # um script local inteiro
@@ -33,6 +36,7 @@ import sys
 import tempfile
 import time
 import uuid
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urlsplit
@@ -109,12 +113,37 @@ class Vm:
         r.raise_for_status()
         return r.json()["slots"]
 
-    def ligar(self, espera: float = 300) -> None:
-        """Liga o servidor pelo hub. Só no nosso turno; não faz nada se já está ligado."""
+    def pode_ligar(self, vaga_livre: bool = False) -> bool:
+        """No nosso turno; com vaga_livre, também num turno em andamento com vaga sobrando, que o serviço de reservas
+        deixa qualquer pessoa usar sem reserva (é o botão "Iniciar servidor" da página dele)."""
+        return any(t["em_andamento"] and (t["minha"] or (vaga_livre and t["vagas"] > t["ocupadas"])) for t in self.turnos())
+
+    def reservar(self, inicio: float) -> None:
+        """Reserva o turno que começa em `inicio`, como o botão da página de reservas (o serviço confere os limites)."""
+        self.s.get(f"{self.base}/services/reservas/", timeout=60)  # cookie _xsrf do serviço
+        r = self.s.post(f"{self.base}/services/reservas/api/reserva", json={"inicio": inicio}, timeout=60,
+                        headers={**self._xsrf("/services/reservas/"), "X-Requested-With": "fetch"})
+        if not r.ok:
+            raise SystemExit(f"o serviço recusou a reserva: HTTP {r.status_code} {r.text[:300]}")
+
+    def servidor(self) -> str | float:
+        """"desligado", "subindo" ou o instante (timestamp) em que o servidor ligado começou."""
+        r = self.s.get(f"{self.base}/hub/api/users/{self.usuario}", headers=self._xsrf("/hub/"), timeout=60)
+        r.raise_for_status()
+        s = (r.json().get("servers") or {}).get("")
+        if not s:
+            return "desligado"
+        if s.get("pending") or not s.get("ready") or not s.get("started"):
+            return "subindo"
+        return datetime.fromisoformat(s["started"]).timestamp()  # Python 3.11+ entende o "Z" do hub
+
+    def ligar(self, espera: float = 300, vaga_livre: bool = False) -> None:
+        """Liga o servidor pelo hub. Só no nosso turno (ou numa vaga livre, se pedida); não faz nada se já está ligado."""
         if self.ligado:
             return
-        if not any(t["em_andamento"] and t["minha"] for t in self.turnos()):
-            raise SystemExit("o turno atual não está reservado para o time: veja `turnos` e reserve no hub")
+        if not self.pode_ligar(vaga_livre):
+            raise SystemExit("o turno atual não está reservado para o time" + ("" if vaga_livre else " (--vaga-livre usa uma vaga sobrando)")
+                             + ": veja `turnos`")
         r = self.s.post(f"{self.base}/hub/api/users/{self.usuario}/server", headers=self._xsrf("/hub/"), json={},
                         timeout=120)
         if r.status_code not in (201, 202):
@@ -264,6 +293,32 @@ def hora(ts: float) -> str:
     return time.strftime("%d/%m %H:%M", time.gmtime(ts - 3 * 3600))  # Brasília, sem horário de verão
 
 
+ANTECEDENCIA = 600  # o serviço de reservas liga o servidor até 10 min antes do turno
+FILA = "nohup setsid bash scripts/vm/fila.sh > /dev/null 2>&1 & sleep 5; tail -n 2 reports/fila/fila.log"
+
+
+def religar(entrar: Any, depois: float, vaga_livre: bool, prazo: float = 1800, pausa: float = 60) -> str:
+    """Depois do fim de um turno: espera o servidor do turno anterior cair, liga outro e recomeça a fila, que retoma
+    o job que caiu no meio. `entrar()` devolve uma sessão nova (Vm) a cada tentativa: o login pode ter expirado."""
+    while time.time() < depois + pausa:
+        time.sleep(min(30.0, max(0.0, depois + pausa - time.time())))
+    limite = time.time() + prazo
+    while time.time() < limite:
+        vm = entrar()
+        estado = vm.servidor()
+        if isinstance(estado, float) and estado >= depois - ANTECEDENCIA:  # turno reservado liga até 10 min antes
+            vm.ligado = vm.abrir()
+            return vm.exec(FILA)[1]
+        if estado == "desligado":
+            try:
+                vm.ligar(vaga_livre=vaga_livre)
+                continue
+            except (SystemExit, RuntimeError, TimeoutError) as erro:  # sem vaga ou hub ocupado: tenta de novo
+                log.warning("ainda não liguei: %s", erro)
+        time.sleep(pausa)  # subindo, ou o servidor do turno anterior ainda não caiu
+    raise SystemExit(f"não consegui religar em {prazo / 60:.0f} min: ligue pelo hub e rode o comando da fila")
+
+
 def conectar(env: Path, ligado: bool = True) -> Vm:
     cfg = ler_env(env)
     if falta := [k for k in ("JH_URL", "JH_USER", "JH_PASS") if not cfg.get(k)]:
@@ -282,7 +337,13 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--env", default=".env", help="arquivo com JH_URL, JH_USER e JH_PASS")
     sub = p.add_subparsers(dest="acao", required=True)
     sub.add_parser("turnos", help="turnos reservados e livres")
-    sub.add_parser("ligar", help="liga o servidor, se o turno atual é nosso")
+    lg = sub.add_parser("ligar", help="liga o servidor, se o turno atual é nosso")
+    lg.add_argument("--vaga-livre", action="store_true", help="também numa vaga sobrando do turno em andamento, sem reserva")
+    rs = sub.add_parser("reservar", help="reserva um turno: reservar '22/12 12:00'")
+    rs.add_argument("inicio", help="dia e hora de início, em Brasília, como `turnos` mostra")
+    rl = sub.add_parser("religar", help="depois do fim do turno: liga outro servidor e recomeça a fila")
+    rl.add_argument("depois", help="início do turno novo, em Brasília, como `turnos` mostra: '22/12 00:00'")
+    rl.add_argument("--vaga-livre", action="store_true", help="o turno novo não é nosso: usa uma vaga sobrando")
     sub.add_parser("status", help="disco, memória, GPU e jobs")
     c = sub.add_parser("codigo", help="manda src/, scripts/ e configs/ de um commit")
     c.add_argument("--ref", default="HEAD")
@@ -298,14 +359,30 @@ def main(argv: list[str] | None = None) -> int:
         p.error("exec precisa do comando ou de --arquivo (um dos dois)")
     if a.acao in ("subir", "baixar") and len(a.pares) % 2:
         p.error("informe origem e destino de cada arquivo")
-    vm = conectar(Path(a.env), ligado=a.acao not in ("turnos", "ligar"))
+    vm = conectar(Path(a.env), ligado=a.acao not in ("turnos", "ligar", "reservar", "religar"))
+    if a.acao == "religar":
+        turno = next((x for x in vm.turnos() if hora(x["inicio"]) == a.depois), None)
+        if turno is None:
+            raise SystemExit(f"nenhum turno começa em {a.depois}: veja `turnos`")
+        log.info("espero %s para religar%s", a.depois, " numa vaga livre" if a.vaga_livre else "")
+        saida = religar(lambda: conectar(Path(a.env), ligado=False), turno["inicio"], a.vaga_livre)
+        log.info("servidor religado e fila recomeçada:\n%s", saida)
+        return 0
     if a.acao == "turnos":
         for x in vm.turnos():
             dono = "NOSSO" if x["minha"] else f"{x['vagas'] - x['ocupadas']} vagas"
             sys.stdout.write(f"{hora(x['inicio'])} a {hora(x['fim'])}: {dono}{' (agora)' if x['em_andamento'] else ''}\n")
         return 0
+    if a.acao == "reservar":
+        turno = next((x for x in vm.turnos() if hora(x["inicio"]) == a.inicio), None)
+        if turno is None:
+            raise SystemExit(f"nenhum turno começa em {a.inicio}: veja `turnos`")
+        if not turno["minha"]:
+            vm.reservar(turno["inicio"])
+        log.info("turno de %s reservado para o time", a.inicio)
+        return 0
     if a.acao == "ligar":
-        vm.ligar()
+        vm.ligar(vaga_livre=a.vaga_livre)
         log.info("servidor ligado")
         return 0
     if a.acao == "codigo":
