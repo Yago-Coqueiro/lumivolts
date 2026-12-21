@@ -59,16 +59,23 @@ def test_visao_geral_lista_secoes_e_tabelas():
     assert "TABELA 7 – ENCARGO DE ENERGIA" in alvo["contexto"] and TEXTO in alvo["texto"]
 
 
+P1 = {"prioridades": [1], "max_fatos": 6, "gerais": True}
+
+
 def test_montar_alvos_por_prioridade_e_sorteio():
     catalogo = {"aneel:1": DOC, "aneel:2": {**DOC, "doc_id": "aneel:2", "prioridade": 3},
                 "cemig:1": {**DOC, "doc_id": "cemig:1", "fonte": "cemig"}}
     chunks = [_chunk(i, doc=d, fonte=d.split(":")[0]) for d in catalogo for i in range(3)]
-    p1 = F.montar_alvos(chunks, catalogo, CFG["conjuntos"]["p1"], CFG["alvos"], 42)
+    p1 = F.montar_alvos(chunks, catalogo, P1, CFG["alvos"], 42)
     assert {a["doc_id"] for a in p1} == {"aneel:1", "cemig:1"}
     assert sum(a["modo"] == "geral" for a in p1) == 2 and len(p1) == 8
-    assert p1 == F.montar_alvos(chunks, catalogo, CFG["conjuntos"]["p1"], CFG["alvos"], 42)  # seed fixa
+    assert p1 == F.montar_alvos(chunks, catalogo, P1, CFG["alvos"], 42)  # seed fixa
     piloto = F.montar_alvos(chunks, catalogo, {"max_fatos": 5, "sorteio": {"aneel/1": 5, "aneel/3": 1}, "gerais": 2}, CFG["alvos"], 42)
     assert [a["doc_id"] for a in piloto] == ["aneel:1", "aneel:2", "aneel:1", "cemig:1"]  # um trecho por documento + 2 gerais
+    dois = F.montar_alvos(chunks, catalogo, {"max_fatos": 2, "sorteio": {"aneel/1": 5}, "trechos_por_documento": 2, "gerais": 0}, CFG["alvos"], 42)
+    assert [a["doc_id"] for a in dois] == ["aneel:1", "aneel:1"] and len({a["id"] for a in dois}) == 2
+    densos = F.montar_alvos(chunks, catalogo, {**P1, "fonte": "aneel", "chars_por_fato": 100}, CFG["alvos"], 42)
+    assert {a["doc_id"] for a in densos} == {"aneel:1"} and {a["n"] for a in densos if a["modo"] == "trecho"} == {3}
 
 
 # ---------- prompt e leitura ----------
@@ -115,6 +122,15 @@ def test_filtrar_conta_motivos_e_guarda_so_o_que_presta():
     assert st["rejeitados"] == {"resposta_fora_do_trecho": 1, "resposta_vazia": 1, "evidencia_fora_do_trecho": 1,
                                 "pergunta_depende_do_trecho": 1, "pergunta_entrega_a_resposta": 1}
     assert (st["fatos"], st["perguntas"], st["sem_json"], st["cortados"]) == (2, 4, 1, 1)
+
+
+def test_importar_junta_as_redacoes_do_mesmo_fato():
+    base = {"fato": "aneel:1#1~q~0", "resposta": "10 (dez) dias úteis.", "doc_id": "aneel:1", "chunk_id": "aneel:1#1", "fonte": "aneel"}
+    pares = [{**base, "origem": "gerador", "pergunta": f"P{i}?"} for i in range(3)] + [{**base, "origem": "construcao/data", "pergunta": "Data?"}]
+    alvos, fatos = F.importar(pares, [_chunk(0), _chunk(1), _chunk(2)], {"aneel:1": DOC}, CFG["alvos"])
+    assert [a["id"] for a in alvos] == ["aneel:1#1"] and alvos[0]["contexto"] != "—"
+    assert len(fatos) == 1 and fatos[0]["perguntas"] == {"0": "P0?", "1": "P1?", "2": "P2?"}
+    assert fatos[0]["resposta"] == "10 dias úteis" and fatos[0]["prioridade"] == 1
 
 
 # ---------- conferência ----------
@@ -175,10 +191,10 @@ def test_rodar_de_ponta_a_ponta_e_retoma(tmp_path, monkeypatch):
     (tmp_path / "cat.jsonl").write_text(json.dumps(DOC) + "\n", encoding="utf-8")
     (tmp_path / "cfg.yaml").write_text(yaml.safe_dump(cfg, allow_unicode=True), encoding="utf-8")
     monkeypatch.setattr(F, "abrir_servidor", lambda c, g: Servidor(c["servidor"], None))
-    args = ["--config", str(tmp_path / "cfg.yaml"), "--conjunto", "p1", "--gerador", "gemma"]
+    args = ["--config", str(tmp_path / "cfg.yaml"), "--conjunto", "p1-aneel", "--gerador", "gemma"]
     try:
         assert F.main(["rodar", *args]) == 0
-        pasta = tmp_path / "saida" / "p1"
+        pasta = tmp_path / "saida" / "p1-aneel"
         bruto = (pasta / "gemma_bruto.jsonl").read_text(encoding="utf-8")
         assert len(bruto.splitlines()) == 4  # 3 trechos + a visão geral
         finais = [json.loads(x) for x in (pasta / "gemma.jsonl").read_text(encoding="utf-8").splitlines()]

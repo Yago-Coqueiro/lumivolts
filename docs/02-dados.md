@@ -9,6 +9,8 @@
 | `test.csv` | Organização | CSV | Regras da competição | Só inferência. Nunca rotular. |
 | Gerador de pares: Qwen3-8B (piloto, ADR-0004) | https://huggingface.co/Qwen/Qwen3-8B | pesos | Apache-2.0 | Só gera pares de treino a partir dos nossos chunks; nunca responde o `test.csv` |
 | Gerador de pares: Lumi-4B (piloto, ADR-0004) | https://huggingface.co/ceia-br/lumi-4b | pesos | a do modelo base | idem |
+| Gerador de fatos: Gemma 4 26B A4B, 4 bits do Google (MVP 6.5) | https://huggingface.co/google/gemma-4-26B-A4B-it-qat-q4_0-gguf (revisão `d1c082be`) | pesos GGUF | [Apache-2.0](https://ai.google.dev/gemma/docs/gemma_4_license) | Só gera dados a partir dos nossos chunks; nunca responde o `test.csv` |
+| Gerador de fatos: Qwen3.6 35B A3B, 4 bits da Unsloth (MVP 6.5) | https://huggingface.co/unsloth/Qwen3.6-35B-A3B-GGUF (revisão `a483e9e6`) | pesos GGUF | [Apache-2.0](https://huggingface.co/Qwen/Qwen3.6-35B-A3B/blob/main/LICENSE) | idem |
 
 Nenhum dado externo entra no treino sem licença preenchida aqui. **Jusbrasil é proibido.**
 
@@ -138,6 +140,33 @@ As 20 perguntas públicas da ANEEL são todas sobre atos da prioridade 1, que t�
 | `qa_train_prova.jsonl` | 12.261 perguntas de 4.107 fatos e 575 documentos (CEMIG 6.162, ANEEL 6.099); 854 por construção; 5,6% começam com "Segundo" |
 | `qa_val_vistos_prova.jsonl` | os 423 pares da `qa_val_vistos`, uma redação cada |
 | `qa_val_prova.jsonl` | os 469 pares da `qa_val`, uma redação cada |
+
+## Fatos (MVP 6.5)
+
+`src/data/fatos.py` é o gerador novo. O antigo (`make_qa.py`) sorteava trechos do corpus todo e pedia perguntas prontas; o novo parte dos documentos que a prova cobra e pede **fatos**, cada um com a evidência, a resposta curta e três perguntas diferentes.
+
+| Conjunto | O que cobre | Alvos | Fatos pedidos, no máximo |
+| --- | --- | --- | --- |
+| `piloto` | mistura das fontes, para comparar os dois geradores nos mesmos alvos | 56 | 252 |
+| `p1-aneel` | atos principais da ANEEL, sem despachos | 536 | 4.435 |
+| `p1-cemig` | normas e manuais da CEMIG | 3.005 | 16.049 |
+| `p2` | despachos e especificações técnicas | 1.880 | 5.513 |
+| `p3` | votos, notas técnicas e anexos | 2.186 | 4.322 |
+| `val` | sorteio para a `val_prova`, uma pergunta por fato | 220 | 438 |
+| `antigos` | os 3.803 fatos do Qwen3-8B, que passam só pela conferência | 2.190 | — |
+
+- **Alvo** é um trecho de até 2.000 caracteres ou a **visão geral** de um documento (o começo e a lista de seções e tabelas), de onde saem objetivo, escopo e vigência. Os atos prioritários da ANEEL têm 6 vezes menos texto que as normas da CEMIG e a prova pergunta igual dos dois, então cada trecho deles rende mais fatos.
+- **Geração:** saída em JSON garantida por esquema, no `llama-server` (`src/data/servidor.py`), só em `127.0.0.1`.
+- **Filtros sem modelo:** resposta e evidência presentes no trecho, resposta com até 35 palavras, pergunta que não entrega a resposta nem depende do trecho.
+- **Conferência:** o gerador relê o trecho e responde cada pergunta sem ver a resposta (fica quem tem Token F1 ≥ 0,6). Depois julga cada par: certo, completo e claro. O fato precisa dos três votos.
+- **Montagem** (`src/data/montar.py`): junta os fatos aprovados e os pares por construção, troca o nome do documento pelos apelidos em parte das perguntas e tira do treino o que for repetido, contraditório ou quase igual ao `test.csv` e à `val_prova`.
+
+```bash
+python -m src.data.fatos alvos --conjunto p1-aneel                          # sem GPU
+CONJUNTO=p1-aneel GERADOR=gemma bash scripts/qa/fatos_vm.sh                 # na VM: gera, filtra e confere; retoma
+python -m src.data.fatos amostra --conjunto piloto --gerador gemma --n 50   # para conferir à mão
+python -m src.data.montar --config configs/montar/exp005.yaml
+```
 
 ## Contaminação
 

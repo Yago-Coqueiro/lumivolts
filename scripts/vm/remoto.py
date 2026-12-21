@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import gzip
 import hashlib
 import html
 import json
@@ -175,17 +176,25 @@ class Vm:
         return {nome.strip(): h for h, _, nome in (x.partition("  ") for x in saida.splitlines())}
 
     def subir(self, pares: list[tuple[Path, str]]) -> dict[str, str]:
-        """Envia em pedaços e confere o sha256 de todos na VM. Devolve {remoto: sha256}."""
+        """Envia em pedaços e confere o sha256 de todos na VM. Devolve {remoto: sha256}.
+
+        Arquivo grande que encolhe com gzip (jsonl encolhe 4 vezes) sobe comprimido e é aberto na VM."""
         pastas = sorted({Path(r).parent.as_posix() for _, r in pares})
         self.exec("mkdir -p " + " ".join(shlex.quote(p) for p in pastas))
+        comprimidos = []
         for local, remoto in pares:
             dados = local.read_bytes()
+            if len(dados) > PEDACO and len(menor := gzip.compress(dados)) < 0.8 * len(dados):
+                dados, remoto = menor, f"{remoto}.gz"
+                comprimidos.append(remoto)
             pedacos = [dados[i:i + PEDACO] for i in range(0, len(dados), PEDACO)] or [b""]
             for i, bloco in enumerate(pedacos, 1):
                 corpo = {"type": "file", "format": "base64", "content": base64.b64encode(bloco).decode()}
                 if len(pedacos) > 1:
                     corpo["chunk"] = -1 if i == len(pedacos) else i  # type: ignore[assignment]
                 self.api("PUT", f"contents/{self.projeto}/{quote(remoto)}", json=corpo)
+        if comprimidos:
+            self.exec("gzip -df " + " ".join(shlex.quote(r) for r in comprimidos))
         local_sha, remoto_sha = {r: sha256(x) for x, r in pares}, self._sha_remoto([r for _, r in pares])
         if ruins := [r for r, h in local_sha.items() if remoto_sha.get(r) != h]:
             raise RuntimeError(f"sha256 diferente depois do envio: {', '.join(ruins)}")

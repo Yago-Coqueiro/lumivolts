@@ -7,6 +7,7 @@
   python -m src.data.fatos --config configs/fatos.yaml filtrar  --conjunto piloto --gerador gemma  # sem GPU
   python -m src.data.fatos --config configs/fatos.yaml conferir --conjunto piloto --gerador gemma
   python -m src.data.fatos --config configs/fatos.yaml amostra  --conjunto piloto --gerador gemma --n 50   # sem GPU
+  python -m src.data.fatos --config configs/fatos.yaml importar --conjunto antigos --gerador gemma         # sem GPU; depois, conferir
 
 O que muda em relação a src/data/make_qa.py (docs/02-dados.md, "Fatos"): o alvo é escolhido pela prioridade do
 documento; o documento é citado pelo nome que a prova usa; cada fato já nasce com várias perguntas; há uma visão geral
@@ -101,9 +102,11 @@ def alvo_geral(doc: dict[str, Any], chunks: list[dict[str, Any]], maximo: int, c
 def montar_alvos(chunks: Iterable[dict[str, Any]], catalogo: dict[str, dict[str, Any]], conjunto: dict[str, Any],
                  cfg: dict[str, Any], seed: int) -> list[Alvo]:
     """Alvos do conjunto em ordem aleatória (seed): um job cortado no meio ainda é uma amostra de todos os documentos."""
+    cfg = {**cfg, "chars_por_fato": conjunto.get("chars_por_fato", cfg["chars_por_fato"])}
     por_doc: dict[str, list[dict[str, Any]]] = collections.defaultdict(list)
     for c in chunks:
-        por_doc[c["doc_id"]].append(c)
+        if conjunto.get("fonte") in (None, c["fonte"]):
+            por_doc[c["doc_id"]].append(c)
     rng, maximo = random.Random(seed), conjunto["max_fatos"]
     trechos, gerais = [], []
     for doc_id, cs in por_doc.items():
@@ -114,24 +117,31 @@ def montar_alvos(chunks: Iterable[dict[str, Any]], catalogo: dict[str, dict[str,
         for i, c in enumerate(cs):
             if elegivel(c, cfg):
                 trechos.append(alvo_do_trecho(c, cs[i - 1] if i else None, doc, maximo, cfg))
-    if sorteio := conjunto.get("sorteio"):
-        escolhidos: list[Alvo] = []
-        rng.shuffle(trechos)
-        for grupo, n in sorteio.items():
-            vistos: set[str] = set()
-            for t in trechos:
-                if len(vistos) < n and f"{t['fonte']}/{t['prioridade']}" == grupo and t["doc_id"] not in vistos:
-                    vistos.add(t["doc_id"])
-                    escolhidos.append(t)
-        rng.shuffle(gerais)
-        for fonte in ("aneel", "cemig"):
-            escolhidos += [g for g in gerais if g["fonte"] == fonte and g["prioridade"] == 1][: conjunto["gerais"] // 2]
-        return escolhidos
+    if conjunto.get("sorteio"):
+        return sortear(trechos, gerais, conjunto, rng)
     alvos = [t for t in trechos if t["prioridade"] in conjunto["prioridades"]]
     if conjunto["gerais"]:
         alvos += [g for g in gerais if g["prioridade"] in conjunto["prioridades"]]
     rng.shuffle(alvos)
     return alvos
+
+
+def sortear(trechos: list[Alvo], gerais: list[Alvo], conjunto: dict[str, Any], rng: random.Random) -> list[Alvo]:
+    """N trechos por grupo "fonte/prioridade", poucos por documento, e as visões gerais, metade de cada fonte."""
+    escolhidos: list[Alvo] = []
+    rng.shuffle(trechos)
+    for grupo, n in conjunto["sorteio"].items():
+        por_doc: collections.Counter[str] = collections.Counter()
+        do_grupo = [t for t in trechos if f"{t['fonte']}/{t['prioridade']}" == grupo]
+        for volta in range(conjunto.get("trechos_por_documento", 1)):  # um de cada documento antes do segundo de algum
+            for t in do_grupo:
+                if sum(por_doc.values()) < n and por_doc[t["doc_id"]] == volta and t not in escolhidos:
+                    por_doc[t["doc_id"]] += 1
+                    escolhidos.append(t)
+    rng.shuffle(gerais)
+    for fonte in ("aneel", "cemig"):
+        escolhidos += [g for g in gerais if g["fonte"] == fonte and g["prioridade"] == 1][: conjunto["gerais"] // 2]
+    return escolhidos
 
 
 # ---------- geração ----------
@@ -389,6 +399,33 @@ def aprovar(fatos: list[dict[str, Any]], pasta: Path, gerador: str, cfg: dict[st
                        "rejeitados": dict(motivos.most_common())}
 
 
+# ---------- pares antigos ----------
+
+
+def importar(pares: Iterable[dict[str, Any]], chunks: Iterable[dict[str, Any]], catalogo: dict[str, dict[str, Any]],
+             cfg: dict[str, Any]) -> tuple[list[Alvo], list[dict[str, Any]]]:
+    """Pares do make_qa/variar no formato de fatos já filtrados, para passarem pela mesma conferência dos novos."""
+    fatos: dict[str, dict[str, Any]] = {}
+    for p in pares:
+        if p["origem"] != "gerador":  # os por construção saem do metadado: não há o que conferir
+            continue
+        doc = catalogo[p["doc_id"]]
+        fato = fatos.setdefault(p["fato"], {
+            "id": p["fato"], "alvo": p["chunk_id"], "doc_id": p["doc_id"], "fonte": p["fonte"], "prioridade": doc["prioridade"],
+            "modo": "trecho", "gerador": "qwen3-8b", "tipo": "outro", "resposta": limpar_resposta(p["resposta"]), "evidencia": "",
+            "perguntas": {}})
+        fato["perguntas"][str(len(fato["perguntas"]))] = p["pergunta"]
+    usados = {x["alvo"] for x in fatos.values()}
+    por_doc: dict[str, list[dict[str, Any]]] = collections.defaultdict(list)
+    for c in chunks:
+        por_doc[c["doc_id"]].append(c)
+    alvos = []
+    for doc_id, cs in por_doc.items():
+        cs.sort(key=lambda c: c["ordem"])
+        alvos += [alvo_do_trecho(c, cs[i - 1] if i else None, catalogo[doc_id], 1, cfg) for i, c in enumerate(cs) if c["id"] in usados]
+    return alvos, list(fatos.values())
+
+
 # ---------- amostra para conferir à mão ----------
 
 
@@ -429,16 +466,19 @@ def carregar_alvos(cfg: dict[str, Any], conjunto: str, pasta: Path) -> list[Alvo
 def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="[%(asctime)s] %(name)s: %(message)s", datefmt="%H:%M:%S")
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("etapa", choices=["alvos", "prompt", "gerar", "filtrar", "conferir", "rodar", "amostra"])
+    p.add_argument("etapa", choices=["alvos", "prompt", "importar", "gerar", "filtrar", "conferir", "rodar", "amostra"])
     p.add_argument("--config", type=Path, default=Path("configs/fatos.yaml"))
-    p.add_argument("--conjunto", required=True, help="nome em conjuntos: piloto, p1, p2, p3")
+    p.add_argument("--conjunto", required=True, help="nome em conjuntos: piloto, p1-aneel, p1-cemig, p2, p3, val")
     p.add_argument("--gerador", help="nome em geradores")
     p.add_argument("--limit", type=int, help="só os N primeiros alvos (teste pequeno, em pasta própria)")
     p.add_argument("--n", type=int, default=50, help="fatos da amostra")
     a = p.parse_args(argv)
     cfg = yaml.safe_load(a.config.read_text(encoding="utf-8"))
-    if a.conjunto not in cfg["conjuntos"]:
-        p.error(f"--conjunto precisa ser um de: {', '.join(cfg['conjuntos'])}")
+    if a.etapa == "importar":
+        return _importar(cfg, a.conjunto, a.gerador)
+    if a.conjunto not in {**cfg["conjuntos"], **cfg["importar"]}:
+        p.error(f"--conjunto precisa ser um de: {', '.join([*cfg['conjuntos'], *cfg['importar']])}")
+    cfg["redacoes"] = cfg["conjuntos"].get(a.conjunto, {}).get("redacoes", cfg["redacoes"])
     pasta = Path(cfg["saida_dir"]) / a.conjunto
     lista = carregar_alvos(cfg, a.conjunto, pasta)
     if a.limit:
@@ -484,6 +524,16 @@ def main(argv: list[str] | None = None) -> int:
                 etapa_filtrar()
             if a.etapa in ("conferir", "rodar"):
                 etapa_conferir(servidor)
+    return 0
+
+
+def _importar(cfg: dict[str, Any], conjunto: str, gerador: str) -> int:
+    pasta = Path(cfg["saida_dir"]) / conjunto
+    catalogo = {d["doc_id"]: d for d in ler_parcial(Path(cfg["catalogo"]))}
+    alvos, fatos = importar(ler_parcial(Path(cfg["importar"][conjunto])), ler_parcial(Path(cfg["chunks"])), catalogo, cfg["alvos"])
+    gravar_jsonl(pasta / "alvos.jsonl", alvos)
+    gravar_jsonl(pasta / f"{gerador}_filtrado.jsonl", fatos)
+    log.info("%s: %d fatos de %d trechos prontos para conferir com %s", conjunto, len(fatos), len(alvos), gerador)
     return 0
 
 

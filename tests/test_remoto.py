@@ -1,6 +1,10 @@
 """Partes do remoto.py que não precisam da VM."""
 
+import base64
+import gzip
+import hashlib
 import importlib.util
+import os
 import subprocess
 from pathlib import Path
 
@@ -53,3 +57,30 @@ def test_pacote_do_codigo_sai_de_um_commit():
     lista = subprocess.run(["git", "ls-tree", "-r", "--name-only", "HEAD", *remoto.CODIGO], capture_output=True, text=True, check=True)
     nomes = lista.stdout.splitlines()
     assert "src/train/sft.py" in nomes and not any(n.startswith("data/") or n.endswith(".env") for n in nomes)
+
+
+def test_subir_manda_texto_grande_comprimido_e_confere_o_sha(tmp_path, monkeypatch):
+    """Uma VM de mentira: junta os pedaços, abre o gzip quando mandam e devolve o sha256 do que ficou."""
+    vm, disco, comandos = object.__new__(remoto.Vm), {}, []
+    vm.projeto = "pasta"
+
+    def api(metodo, caminho, json):
+        disco[caminho] = disco.get(caminho, b"") + base64.b64decode(json["content"])
+
+    def exec_(comando, timeout=120):
+        comandos.append(comando)
+        if comando.startswith("gzip -df "):
+            for r in comando.split()[2:]:
+                disco[f"contents/pasta/{r.removesuffix('.gz')}"] = gzip.decompress(disco.pop(f"contents/pasta/{r}"))
+        return 0, ""
+
+    monkeypatch.setattr(vm, "api", api, raising=False)
+    monkeypatch.setattr(vm, "exec", exec_, raising=False)
+    monkeypatch.setattr(vm, "_sha_remoto", lambda rs: {r: hashlib.sha256(disco[f"contents/pasta/{r}"]).hexdigest() for r in rs},
+                        raising=False)
+    texto, binario = tmp_path / "a.jsonl", tmp_path / "b.bin"
+    texto.write_bytes(b'{"pergunta": "x"}\n' * 90_000)
+    binario.write_bytes(os.urandom(remoto.PEDACO + 10))
+    vm.subir([(texto, "d/a.jsonl"), (binario, "d/b.bin")])
+    assert sorted(disco) == ["contents/pasta/d/a.jsonl", "contents/pasta/d/b.bin"]
+    assert comandos == ["mkdir -p d", "gzip -df d/a.jsonl.gz"]  # o binário não encolhe: sobe como está

@@ -49,7 +49,10 @@ Na VM, `COMMIT.txt` diz qual commit está rodando.
 | --- | --- |
 | `~/venvs/lumi` | Treino e avaliação (PyTorch 2.14.1, sem kernels Mamba) |
 | `~/envs/mamba/envs/lumi-k` | O mesmo, com os kernels Mamba prontos do conda-forge (em teste) |
+| `~/envs/mamba/envs/cc` | gcc, que o Triton chama para compilar o kernel da Mamba |
 | `~/envs/mamba/envs/llama` | `llama.cpp` com CUDA, para os geradores em 4 bits |
+
+`bash scripts/vm/ambientes.sh` recria os três do conda-forge, pacote a pacote (URL e md5 em `scripts/vm/ambientes/`). O `~/venvs/lumi` vem do kit (`scripts/vm/01_torch.sh`).
 
 ## Perguntas abertas
 
