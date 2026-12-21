@@ -40,9 +40,9 @@ eval-kit:          ## eval_kit.zip para a VM (validação local): src/, configs 
 	@test -f data/processed/qa_val.jsonl || { echo "falta data/processed/qa_val.jsonl (make_qa split)"; exit 1; }
 	@python3 -c "import zipfile, pathlib as P; fs = sorted(p for p in P.Path('src').rglob('*.py') if '__pycache__' not in p.parts) + [P.Path(x) for x in ('configs/eval.yaml', 'configs/infer.yaml', 'data/processed/qa_val.jsonl', 'scripts/eval/val_vm.sh', 'scripts/vm/vmlib.py')]; z = zipfile.ZipFile('eval_kit.zip', 'w', zipfile.ZIP_DEFLATED); [z.write(f) for f in fs]; z.close(); print(f'eval_kit.zip: {len(fs)} arquivos')"
 
-train-kit:         ## train_kit.zip para a VM (MVP 5): src/, configs de treino, eval e inferência, qa_train e qa_val (fora do git) e os scripts
-	@test -f data/processed/qa_train.jsonl || { echo "falta data/processed/qa_train.jsonl (make_qa split)"; exit 1; }
-	@python3 -c "import zipfile, pathlib as P; fs = sorted(p for p in P.Path('src').rglob('*.py') if '__pycache__' not in p.parts) + sorted(P.Path('configs/train').glob('*.yaml')) + [P.Path(x) for x in ('configs/eval.yaml', 'configs/infer.yaml', 'data/processed/qa_train.jsonl', 'data/processed/qa_val.jsonl', 'scripts/train/sft_vm.sh', 'scripts/eval/val_vm.sh', 'scripts/vm/vmlib.py')]; z = zipfile.ZipFile('train_kit.zip', 'w', zipfile.ZIP_DEFLATED); [z.write(f) for f in fs]; z.close(); print(f'train_kit.zip: {len(fs)} arquivos')"
+train-kit:         ## train_kit.zip para a VM (MVP 5): src/, configs de treino, eval e inferência, qa_train, qa_val e os vistos (fora do git) e os scripts
+	@test -f data/processed/qa_val_vistos.jsonl || { echo "falta data/processed/qa_val_vistos.jsonl (make_qa split)"; exit 1; }
+	@python3 -c "import zipfile, pathlib as P; fs = sorted(p for p in P.Path('src').rglob('*.py') if '__pycache__' not in p.parts) + sorted(P.Path('configs/train').glob('*.yaml')) + [P.Path(x) for x in ('configs/eval.yaml', 'configs/infer.yaml', 'data/processed/qa_train.jsonl', 'data/processed/qa_val.jsonl', 'data/processed/qa_train_menos_vistos.jsonl', 'data/processed/qa_val_vistos.jsonl', 'scripts/train/sft_vm.sh', 'scripts/eval/val_vm.sh', 'scripts/vm/vmlib.py')]; z = zipfile.ZipFile('train_kit.zip', 'w', zipfile.ZIP_DEFLATED); [z.write(f) for f in fs]; z.close(); print(f'train_kit.zip: {len(fs)} arquivos')"
 
 test:              ## testes sem GPU (métrica, inferência e kit da VM)
 	PYTHONDONTWRITEBYTECODE=1 $(PY) -m pytest -q -p no:cacheprovider tests/

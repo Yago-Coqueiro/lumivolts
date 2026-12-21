@@ -34,6 +34,9 @@ split:                                  # pares conferidos (ida e volta) → tre
   frac_val_docs: 0.1                    # ~10% dos documentos de cada fonte vão inteiros para a validação
   train: data/processed/qa_train.jsonl
   val: data/processed/qa_val.jsonl
+  frac_val_vistos: 0.1                  # ~10% dos pares de treino (por fonte) saem do treino; os documentos ficam (MVP 6 B)
+  train_menos_vistos: data/processed/qa_train_menos_vistos.jsonl
+  val_vistos: data/processed/qa_val_vistos.jsonl
 perguntas_por_chunk: 3
 
 prompt:

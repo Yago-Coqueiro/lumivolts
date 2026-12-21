@@ -94,6 +94,19 @@ def juntar(lote: list[dict[str, list[int]]], pad_id: int) -> dict[str, Any]:
     }
 
 
+def salvar_por_epoca(transformers: Any, out: Path) -> Any:
+    """Grava o adapter no fim de cada época em out/epoca-N: os checkpoints de passo giram
+    (save_total_limit) e não caem na virada da época, e escolher épocas pede um adapter por época."""
+
+    class SalvarPorEpoca(transformers.TrainerCallback):
+        def on_epoch_end(self, args, state, control, model=None, **kwargs):
+            destino = out / f"epoca-{round(state.epoch)}"
+            model.save_pretrained(destino)
+            log.info("época %s: adapter em %s", round(state.epoch), destino)
+
+    return SalvarPorEpoca()
+
+
 def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(
         level=logging.INFO,
@@ -241,6 +254,8 @@ def main(argv: list[str] | None = None) -> int:
         eval_dataset=val or None,
         data_collator=lambda lote: juntar(lote, pad_id),
     )
+    if t.get("salvar_por_epoca"):
+        trainer.add_callback(salvar_por_epoca(transformers, out))
     t0 = time.perf_counter()
     retomar = None
     if a.resume:

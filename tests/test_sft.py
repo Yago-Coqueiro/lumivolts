@@ -84,6 +84,7 @@ def test_ponta_a_ponta_com_modelo_mini_e_adapter_na_validacao(tmp_path, modelo_m
         logging_steps=1,
         save_steps=1,
         gradient_checkpointing=False,
+        salvar_por_epoca=True,
     )
     cfg["data"] = {
         "train": str(_pares(tmp_path, "train", 12)),
@@ -116,6 +117,7 @@ def test_ponta_a_ponta_com_modelo_mini_e_adapter_na_validacao(tmp_path, modelo_m
         out / "adapter_config.json"
     ).exists()
     assert not list(out.glob("model*.safetensors"))  # nunca o modelo base inteiro
+    assert (out / "epoca-1" / "adapter_model.safetensors").exists()  # 8 exemplos = 2 passos = 1 época
     assert len((out / "loss.csv").read_text().splitlines()) >= 3
 
     from src.eval import run
@@ -150,6 +152,27 @@ def test_ponta_a_ponta_com_modelo_mini_e_adapter_na_validacao(tmp_path, modelo_m
         )["n"]
         == 2
     )
+    # o adapter da época, numa validação fora da config, vai para uma pasta própria
+    assert (
+        run.main(
+            [
+                "--config",
+                str(tmp_path / "eval.yaml"),
+                "--snapshot",
+                str(modelo_mini),
+                "--device",
+                "cpu",
+                "--adapter",
+                str(out / "epoca-1"),
+                "--val",
+                cfg["data"]["train"],
+                "--limit",
+                "2",
+            ]
+        )
+        == 0
+    )
+    assert (tmp_path / "eval" / "exp-epoca-1_curto_train_limit" / "metrics.json").exists()
 
 
 def test_resume_sem_checkpoint_comeca_do_zero(tmp_path, modelo_mini):

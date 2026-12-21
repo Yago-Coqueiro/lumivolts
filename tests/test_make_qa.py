@@ -1,5 +1,6 @@
 """Testes da geração de pares sem GPU: seleção do piloto, prompt, leitura do JSON e filtros (MVP 4, Etapa C)."""
 
+import collections
 import copy
 import json
 from pathlib import Path
@@ -412,6 +413,22 @@ def test_dividir_por_documento_sem_vazamento():
         assert len({p["doc_id"] for p in va if p["fonte"] == f}) == 2
     st = mq.stats_split(tr, va)
     assert st["docs_nos_dois"] == 0 and st["val"]["pares"] == len(va)
+
+
+def test_separar_vistos_tira_pares_mas_mantem_documentos():
+    treino = [
+        {"id": f"{f}{i}", "doc_id": f"{f}d{i % 10}", "chunk_id": f"{f}c{i % 50}", "fonte": f}
+        for f in ("aneel", "cemig")
+        for i in range(200)
+    ]
+    resto, vistos = mq.separar_vistos(treino, 0.1, 42)
+    assert (resto, vistos) == mq.separar_vistos(treino, 0.1, 42)
+    assert len(vistos) == 40 and len(resto) == 360
+    assert not {p["id"] for p in resto} & {p["id"] for p in vistos}
+    assert collections.Counter(p["fonte"] for p in vistos) == {"aneel": 20, "cemig": 20}
+    st = mq.stats_vistos(resto, vistos)
+    assert st["doc_no_treino"] == 40 and st["treino_restante"] == 360
+    assert mq.separar_vistos(treino, 0.1, 7)[1] != vistos  # a seed decide quem sai
 
 
 def test_gerar_varios_refaz_um_por_um_quando_o_lote_falha(monkeypatch):

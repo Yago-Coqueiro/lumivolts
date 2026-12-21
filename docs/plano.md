@@ -13,7 +13,7 @@ Status: `feito` · `agora` · `a fazer` · `bloqueado`. Atualize ao iniciar e ao
 | 1. Começar | MVP 3: extração v0 | 100% dos documentos em `docs.jsonl`, com taxa de falha registrada | Estatísticas por fonte; `02-dados.md` | feito (17/12, OK do Felipe): 900 docs, 1 falha (0,1%), 11,6 M caracteres |
 | 2. Melhorar | MVP 4: pares P&R v1 + validação | Pares de treino e validação separados por documento, com estatísticas | Histograma do tamanho das respostas; `qa_*.jsonl` | feito (20/12, OK do Felipe): 4.226/469 pares; Lumi base 0,1377 na `qa_val` (ANEEL 0,174 · CEMIG 0,124); 51% do corpus fica para depois |
 | 2. Melhorar | MVP 5: primeiro LoRA bf16 (ADR-0002) | Token F1 na validação acima do baseline | Curva de loss + tabela comparativa; `EXP-001` | feito (20/12, OK do Felipe): **0,2408** na `qa_val` e **0,31003** no Kaggle (base 0,17510) |
-| 2. Melhorar | MVP 6: iteração por erros | Ganho registrado sobre o MVP 5 | Tabela de erros por tipo; `EXP-00N` | plano menor proposto (20/12), esperando o OK do Felipe |
+| 2. Melhorar | MVP 6: iteração por erros | Ganho registrado sobre o MVP 5 | Tabela de erros por tipo; `EXP-00N` | agora: Etapa A feita; B–D revisadas (20/12, OK do Felipe) |
 | 3. Entregar | MVP 7: modelo publicado | Modelo no HF carrega e roda num ambiente limpo seguindo só o README | Model card; links HF + GitHub | a fazer |
 | 3. Entregar | MVP 8: final | 2 submissões escolhidas pela validação | Tabela final; `submissoes.md` | a fazer |
 
@@ -80,13 +80,13 @@ Depende do MVP 4: `qa_train.jsonl` e `qa_val.jsonl` prontos e o Token F1 local d
 
 ## Plano menor: MVP 6 (iteração por erros), proposto em 20/12
 
-Parte do EXP-001 (0,2408 na `qa_val`, 0,31003 no Kaggle). Régua: a `qa_val` v1 (sha `d2100756`), sempre também por fonte; só vai ao Kaggle o que passar o EXP-001 na validação. Gerar os outros 51% do corpus fica para um MVP próprio (6.5), porque são ~9 h de GPU e mudam o split.
+Parte do EXP-001 (0,2408 na `qa_val`, 0,31003 no Kaggle). Réguas: a `qa_val` v1 (sha `d2100756`, documentos não vistos) e, a partir da Etapa B, a `qa_val_vistos` (pares fora do treino de documentos vistos, o mais perto do que o Kaggle pergunta), sempre também por fonte; só vai ao Kaggle o que passar o EXP-001 na validação. Gerar os outros 51% do corpus fica para um MVP próprio (6.5), porque são ~9 h de GPU e mudam o split.
 
 | Etapa | Quem | Pronto quando | Status |
 | --- | --- | --- | --- |
 | A. Erros por tipo | orquestrador | `src/eval/erros.py` (`--limit`, sem GPU) lê `preds.jsonl` do EXP-000 e do EXP-001 e classifica cada par pelo tipo do gabarito (número/valor, data, sigla ou nome de norma, lista, texto) e pelo erro (vazio, errado, parcial, longo demais); tabela F1 × tipo × fonte em `docs/experimentos/EXP-001`, com 20 exemplos de erro lidos à mão; testes das regras | feito (20/12): tabela no `EXP-001`; formato resolvido (1% longo, 0% vazio), 91% parcial ou errado com fato trocado; a `qa_val` (documentos não vistos) não mede os fatos que o Kaggle pergunta |
-| B. Ajustes sem treino | orquestrador (VM, ~5 min cada) | Até 2 mudanças de inferência escolhidas pela Etapa A (ex.: `max_new_tokens` menor, limpeza de prefixo/unidade), cada uma medida na `qa_val` com o adapter do EXP-001; fica a que subir o F1 sem cair em nenhuma fonte | a fazer |
-| C. 1 época contra 2 | orquestrador (VM, ~55 min, com OK) | EXP-002: mesma config com `epochs: 1`; Token F1 na `qa_val` comparado ao EXP-001. A eval_loss quase parou na 2ª época (1,747 → 1,724): se 1 época empatar, o treino cai pela metade nos próximos experimentos | a fazer |
-| D. Melhor na validação → Kaggle | orquestrador + **Felipe envia** | O melhor de B/C acima de 0,2408 vira CSV (predict com assinatura, kit novo na VM) e o Felipe envia; nota em `submissoes.md`. Se nada passar, não envia | a fazer |
+| B. Validação de documentos vistos | orquestrador (sem GPU) | `make_qa split` separa ~10% dos pares de treino (por fonte, seed 42) em `qa_val_vistos.jsonl` e grava `qa_train_menos_vistos.jsonl`; `qa_train` e `qa_val` ficam byte a byte iguais (EXP-001 reproduzível); testes; stats de quantos pares vistos têm irmão do mesmo chunk no treino | feito (20/12): 423 pares (ANEEL 200, CEMIG 223), 3.803 no treino; 415 com o documento e 329 com o chunk no treino; `qa_train`/`qa_val` com o mesmo sha; adapter por época (`salvar_por_epoca`), `VAL=` no `val_vm.sh`, `exp002_3ep.yaml`; 231 testes |
+| C. Quantas épocas guardam os fatos | orquestrador (VM, ~3 h, com OK) | EXP-002: config do EXP-001 com `qa_train_menos_vistos`, 3 épocas, um checkpoint por época; Token F1 de cada época na `qa_val` e na `qa_val_vistos`; escolhe o número de épocas | a fazer |
+| D. Modelo final → Kaggle | orquestrador (VM, com OK) + **Felipe envia** | Treino com todos os pares (treino + vistos + `qa_val`) no número de épocas de C; CSV com predict assinado; o Felipe envia; nota em `submissoes.md`. Sem validação local possível (tudo vira treino): só vai se C mostrar ganho na `qa_val_vistos` sem perder na `qa_val` | a fazer |
 | E. Fechar | orquestrador + revisor + **Felipe** | `EXP-00N` com tabela comparativa; revisor com 0 bloqueantes; docs, commit, OK do Felipe | a fazer |
 

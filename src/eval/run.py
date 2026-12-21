@@ -15,6 +15,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -40,9 +41,20 @@ def ler_val(caminho: Path) -> list[dict[str, str]]:
     return linhas
 
 
-def nome_da_rodada(adapter: str | None, prompt: str, limit: int | None) -> str:
-    base = Path(adapter).name if adapter else "base"
-    return f"{base}_{prompt}" + ("_limit" if limit else "")
+def nome_da_rodada(
+    adapter: str | None, prompt: str, limit: int | None, val: Path | None = None
+) -> str:
+    """Pasta da rodada. Um adapter epoca-N ou checkpoint-N leva o nome do experimento na frente (senão o
+    epoca-1 de um treino apagaria o de outro); uma validação fora da config leva o nome do arquivo."""
+    p = Path(adapter) if adapter else None
+    if p is None:
+        base = "base"
+    elif re.fullmatch(r"(epoca|checkpoint)-\d+", p.name):
+        base = f"{p.parent.name}-{p.name}"
+    else:
+        base = p.name
+    extra = f"_{val.stem}" if val else ""
+    return f"{base}_{prompt}{extra}" + ("_limit" if limit else "")
 
 
 def resumir(linhas: list[dict[str, Any]], extras: dict[str, Any]) -> dict[str, Any]:
@@ -134,7 +146,7 @@ def main(argv: list[str] | None = None) -> int:
     val = ler_val(val_path)
     alvo = val[: a.limit] if a.limit else val
     out = Path(a.out_dir or cfg["out_dir"]) / nome_da_rodada(
-        a.adapter, nome_prompt, a.limit
+        a.adapter, nome_prompt, a.limit, val_path if val_path != Path(cfg["val"]) else None
     )
     out.mkdir(parents=True, exist_ok=True)
     parcial = out / "preds.parcial.jsonl"

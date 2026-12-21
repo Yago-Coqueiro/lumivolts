@@ -34,6 +34,11 @@ def test_ler_val_exige_campos(tmp_path):
 def test_nome_da_rodada():
     assert run.nome_da_rodada(None, "curto", None) == "base_curto"
     assert run.nome_da_rodada("outputs/exp-001", "curto", 5) == "exp-001_curto_limit"
+    assert run.nome_da_rodada("outputs/exp-002/epoca-2", "curto", None) == "exp-002-epoca-2_curto"
+    assert (
+        run.nome_da_rodada("outputs/exp-002", "curto", None, Path("d/qa_val_vistos.jsonl"))
+        == "exp-002_curto_qa_val_vistos"
+    )
 
 
 def test_resumir_conta_vazias_e_cortadas():

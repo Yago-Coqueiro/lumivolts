@@ -104,7 +104,9 @@ Esse é o ponto que mais pesa na nota.
 | Treino | 1.046 | 568 | 349 | 278 | 440 | 849 | 482 | 214 |
 | Validação | 99 | 51 | 46 | 33 | 73 | 91 | 46 | 30 |
 
-- **Volume atual:** 4.226 pares de treino / 469 de validação (`data/processed/`, fora do git).
+  - **Validação de documentos vistos** (MVP 6 B; `frac_val_vistos: 0.1`, seed 42): 423 pares (ANEEL 200, CEMIG 223) saem do treino para `qa_val_vistos.jsonl`, e o resto fica em `qa_train_menos_vistos.jsonl` (3.803). 415 dos 423 têm o documento no treino e 329 têm outro par do mesmo chunk lá. Corta por par: o modelo só aprende pelos pares, então um fato só conta como visto se outro par o cobre. `qa_train` e `qa_val` não mudam (sha `cb470c4d` e `d2100756`). O EXP-001 treinou com esses 423 pares, então só modelos treinados com `qa_train_menos_vistos` podem ser medidos nela.
+
+- **Volume atual:** 4.226 pares de treino / 469 de validação (documentos não vistos) / 423 de validação de documentos vistos, tirados do treino (`data/processed/`, fora do git).
 
 ## Validação local
 

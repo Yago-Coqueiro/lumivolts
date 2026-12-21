@@ -612,6 +612,34 @@ def dividir_por_documento(
     return treino, val
 
 
+def separar_vistos(
+    treino: list[dict], frac: float, seed: int
+) -> tuple[list[dict], list[dict]]:
+    """~frac dos pares de treino de cada fonte saem do treino, mas os documentos deles continuam lá:
+    mede se o modelo guarda fatos de documentos que viu (o que o Kaggle pergunta). Corta por par, não
+    por chunk: o modelo só aprende pelos pares, então um fato só é "visto" se outro par o cobre."""
+    rng = random.Random(seed)
+    fora: set[str] = set()
+    for fonte in sorted({p["fonte"] for p in treino}):
+        ids = sorted(p["id"] for p in treino if p["fonte"] == fonte)
+        rng.shuffle(ids)
+        fora.update(ids[: round(len(ids) * frac)])
+    resto = [p for p in treino if p["id"] not in fora]
+    vistos = [p for p in treino if p["id"] in fora]
+    return resto, vistos
+
+
+def stats_vistos(resto: list[dict], vistos: list[dict]) -> dict[str, Any]:
+    docs, chunks = {p["doc_id"] for p in resto}, {p["chunk_id"] for p in resto}
+    return {
+        "pares": len(vistos),
+        "por_fonte": dict(collections.Counter(p["fonte"] for p in vistos)),
+        "doc_no_treino": sum(p["doc_id"] in docs for p in vistos),
+        "chunk_no_treino": sum(p["chunk_id"] in chunks for p in vistos),
+        "treino_restante": len(resto),
+    }
+
+
 CAMPOS_SPLIT = ("id", "pergunta", "resposta", "doc_id", "chunk_id", "fonte")
 
 
@@ -725,6 +753,11 @@ def main(argv: list[str] | None = None) -> int:
         gravar_jsonl(Path(sp["train"]), so(treino))
         gravar_jsonl(Path(sp["val"]), so(val))
         st = stats_split(treino, val)
+        if sp.get("frac_val_vistos"):
+            resto, vistos = separar_vistos(treino, sp["frac_val_vistos"], cfg["seed"])
+            gravar_jsonl(Path(sp["train_menos_vistos"]), so(resto))
+            gravar_jsonl(Path(sp["val_vistos"]), so(vistos))
+            st["val_vistos"] = stats_vistos(resto, vistos)
         gravar_atomico(
             Path(sp["train"]).with_name("qa_split_stats.json"),
             json.dumps(st, ensure_ascii=False, indent=2) + "\n",
