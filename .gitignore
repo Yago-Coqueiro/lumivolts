@@ -25,6 +25,8 @@ __pycache__/
 # kit da VM e relatórios gerados
 reports/
 vm_kit.zip
+infer_kit.zip
+qa_kit.zip
 relatorio_vm.zip
 scripts/vm/env.sh
 
@@ -35,3 +37,6 @@ scripts/vm/env.sh
 !.claude/agents/
 .claude/settings.local.json
 .pytest_cache/
+escala_kit.zip
+eval_kit.zip
+train_kit.zip

@@ -2,7 +2,8 @@
 
 ## Inferência
 
-- Script: `src/infer/predict.py`
+- Script: `src/infer/predict.py`; com `--adapter outputs/<exp>` carrega o LoRA por cima do Lumi e grava `submissions/<exp>_<prompt>.csv`.
+- Retomada: o parcial tem uma assinatura ao lado (sha do adapter, prompt, `max_new_tokens`, revisão, parada); o predict recusa retomar respostas de outra rodada, para o CSV enviado ser sempre do adapter avaliado.
 - Geração: greedy, thinking desligado, `max_new_tokens` da config.
 - Mesmo prompt do treino (`src/infer/prompts.py`).
 - Pós-processamento: <listar, ex.: remover frases de abertura, espaços extras>

@@ -1,0 +1,22 @@
+# Inferência (docs/05-inferencia-entrega.md). Greedy, thinking desligado, tudo daqui.
+model: ceia-br/lumi-4b
+revision: 27b30f40b930fd05cee5e1c1f8790f70fa5b816d   # fixada no MVP 1.5 (redireciona para ceia-research/lumi-4b)
+device: cuda
+dtype: bfloat16
+seed: 42
+max_new_tokens: 64
+# O generation_config do Lumi só para em </s> (id 2), mas o template fecha o turno com <|im_end|> (id 11):
+# sem isto o modelo segue gerando lixo até max_new_tokens (visto na VM em 16/12).
+stop_tokens: ["<|im_end|>", "</s>"]
+test_csv: data/raw/test.csv
+out_dir: submissions
+
+prompts:
+  simples:
+    system: ""
+    user: "{question}"
+  curto:
+    system: >-
+      Você responde perguntas sobre documentos do setor elétrico brasileiro (ANEEL e CEMIG).
+      Responda em português, só com a informação pedida, em uma frase curta, sem repetir a pergunta.
+    user: "{question}"

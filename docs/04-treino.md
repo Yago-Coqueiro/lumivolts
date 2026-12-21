@@ -2,19 +2,22 @@
 
 ## Ambiente
 
-- GPU: VM do CEIA com NVIDIA GB10 (aarch64, memória unificada). Limite do contêiner ≈ 10 GB de RAM; se a memória da GPU conta nesse limite está **a confirmar pelo relatório** do kit de validação. Detalhes em [`infra/vm.md`](infra/vm.md); onde treinar está em aberto no [ADR-0002](decisoes/0002-ambiente-de-treino.md).
-- Dependências críticas: `transformers`, `peft`, `trl`, `bitsandbytes`, `mamba-ssm`, `causal-conv1d` (o Lumi é híbrido Mamba + atenção; esses kernels exigem GPU NVIDIA).
-- Versões fixas em `pyproject.toml` / `requirements.txt`.
+- VM do CEIA, servidor "Notebook NLP – 1/3 de GPU": GB10 via MPS (26 GiB de VRAM), 4 vCPUs, 9,31 GB de RAM no contêiner (um OOM derruba o Jupyter do time). A memória da GPU **não** conta nesse limite. Detalhes e números em [ADR-0002](decisoes/0002-ambiente-de-treino.md) e [`infra/vm.md`](infra/vm.md).
+- **Carregar o modelo só por `src/model/load.py` (pread).** `from_pretrained` e `safe_open` estouram a RAM na carga (+7,7 GB); o pread fica em 2,3 GB.
+- PyTorch 2.14.1+cu130 (sm_121), transformers 5.27.1, `peft`, `trl`. Kernels Mamba (`mamba-ssm`, `causal-conv1d`) em fallback PyTorch: correto, mais lento.
+- Versões fixas em `requirements-train.txt` (Mac: torch CPU para os testes; VM: o venv `~/venvs/lumi`).
 
 ## Método atual
 
-- QLoRA (base em 4-bit, adaptador em bf16).
+- LoRA em bf16 (ADR-0002, aceito; substitui o QLoRA do ADR-0001 na parte do método).
 - SFT com loss **só na resposta** (o prompt é mascarado).
-- Thinking desligado no chat template.
+- Thinking desligado no chat template; parada em `<|im_end|>` (id 11) além de `</s>`.
 
 ## Configuração de partida
 
-`configs/train/qlora_base.yaml`
+`configs/train/lora_bf16.yaml`, lida por `src/train/sft.py`. O prompt de treino é o mesmo da inferência (`infer_config` + `prompt`). A loss cobre só a resposta e o `<|im_end|>`: o prompt recebe rótulo -100. Esqueleto testado só em CPU, com o modelo mini (`src/model/mini.py`, um Llama aleatório criado na hora). **Nenhum treino real rodou ainda.**
+
+Valores de partida (resumo):
 
 ```yaml
 model: ceia-br/lumi-4b
@@ -23,13 +26,13 @@ lora:
   r: 16
   alpha: 32
   dropout: 0.05
-  target_modules: <a confirmar pelo reports/vm/03_lumi.json: camadas de atenção e projeções do Mamba>
+  target_modules: [q_proj, k_proj, v_proj, o_proj, in_proj, up_proj, down_proj]  # 05_carga.json, 16/12; sem out_proj: o peft 0.22 recusa no Mamba (20/12)
 train:
   lr: 2.0e-4
   epochs: 2
   batch_size: 8          # efetivo, com gradient accumulation
   max_seq_len: 1024
-  warmup_ratio: 0.03
+  warmup_ratio: 0.03     # transformers 5: vai como float em warmup_steps
   scheduler: cosine
   gradient_checkpointing: true
   bf16: true
@@ -37,6 +40,8 @@ data:
   train: data/processed/qa_train.jsonl
   val: data/processed/qa_val.jsonl
 ```
+
+`train.salvar_por_epoca: true` grava o adapter em `<output_dir>/epoca-N` no fim de cada época, para avaliar as épocas separadamente (os checkpoints de passo giram com `save_total_limit`). O EXP-002 (`configs/train/exp002_3ep.yaml`) usa isso com 3 épocas e `qa_train_menos_vistos`. `scripts/train/sft_vm.sh` só aceita `LIMIT` com uma config `*_teste.yaml`, que tem `output_dir` próprio.
 
 ## Regras de uso da GPU
 
@@ -47,4 +52,6 @@ data:
 
 ## Problemas conhecidos
 
-<anotar aqui: erros de kernel, OOM, incompatibilidades de versão e como resolveu>
+- `from_pretrained` (bf16 e 4-bit) morre no vigia de memória da VM na carga: usar `src/model/load.py`.
+- Kernels Mamba sem build para aarch64/sm_121 e sem gcc na VM: fallback PyTorch (medir a época no MVP 5).
+- O Lumi não para sozinho sem `<|im_end|>` nos ids de parada (o `generation_config` só tem `</s>`).

@@ -1,0 +1,34 @@
+# Teste pequeno do MVP 5 (Etapa A, --limit 50): igual ao lora_bf16.yaml, só com log a cada passo,
+# checkpoint e eval_loss a cada 5 passos e outra pasta de saída.
+# O prompt de treino é o MESMO da inferência (infer_config + prompt), para o modelo ver na prova o que viu no treino.
+infer_config: configs/infer.yaml     # modelo, revisão, dtype e prompts
+prompt: curto
+seed: 42
+device: cuda
+output_dir: outputs/exp-001-teste
+
+lora:
+  r: 16
+  alpha: 32
+  dropout: 0.05
+  # 05_carga.json, 16/12. Sem out_proj (e conv1d): o peft 0.22 recusa LoRA nesses módulos do Mamba
+  # (nemotron_h), visto no teste da VM em 20/12. Com kernels mamba-ssm o LoRA do out_proj já ficaria sem efeito.
+  target_modules: [q_proj, k_proj, v_proj, o_proj, in_proj, up_proj, down_proj]
+
+train:
+  lr: 2.0e-4
+  epochs: 2
+  max_steps: -1                      # > 0 corta antes (teste pequeno)
+  batch_size: 2                      # por passo
+  grad_accum: 4                      # efetivo = 8
+  max_seq_len: 1024                  # exemplo maior é descartado e contado no log
+  warmup_ratio: 0.03
+  scheduler: cosine
+  gradient_checkpointing: true
+  logging_steps: 1
+  save_steps: 5
+  save_total_limit: 2
+
+data:
+  train: data/processed/qa_train.jsonl   # campos: id, pergunta, resposta
+  val: data/processed/qa_val.jsonl

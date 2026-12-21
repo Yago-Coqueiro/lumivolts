@@ -1,0 +1,112 @@
+# Geração de pares P&R (MVP 4, ADR-0004). Piloto: os mesmos chunks para cada gerador; fica o que tiver
+# mais pares corretos e úteis na conferência (≥ 85% para seguir).
+seed: 42
+chunks: data/interim/chunks.jsonl
+piloto_chunks: data/interim/qa_piloto_chunks.jsonl
+saida_dir: data/interim/piloto_r3       # rodada 3 do piloto (prompt v3 + cabeçalho fundido); r2 em piloto_r2, r1 em data/interim/
+
+piloto:
+  por_grupo: {aneel/json: 12, aneel/pdf: 12, aneel/docx: 8, cemig/md: 18}   # 50 chunks
+  min_chars: 400
+  # chunk que é só assinatura, cabeçalho ou destinatários não rende pergunta
+  pular_se_contem: ["Documento assinado eletronicamente", "A autenticidade deste documento pode ser conferida"]
+
+geradores:
+  lumi:
+    model: ceia-br/lumi-4b
+    revision: 27b30f40b930fd05cee5e1c1f8790f70fa5b816d   # a mesma de configs/infer.yaml
+    stop_tokens: ["<|im_end|>", "</s>", "<|im_start|>"]  # <|im_start|>: no piloto curto o Lumi pulou o <|im_end|> e abriu outro turno
+  qwen3-8b:
+    model: Qwen/Qwen3-8B                                   # Apache-2.0
+    revision: b968826d9c46dd6066d109eabc6255188de91218  # fixada após o download de 17/12
+    stop_tokens: ["<|im_end|>", "<|im_start|>"]
+device: cuda
+dtype: bfloat16
+max_new_tokens: 450                     # 3 pares em JSON cabem em ~300 tokens
+lote: 8                                 # conversas por chamada do generate (Etapa D; 1 = uma por vez, como no piloto)
+janela_ordem: 256                       # com lote > 1, ordena por tamanho dentro de janelas de 256 chunks (menos padding)
+
+escala:                                 # Etapa D: todos os chunks elegíveis (regras de piloto.min_chars e pular_se_contem)
+  chunks: data/interim/qa_escala_chunks.jsonl   # ordem aleatória (seed): um job cortado no meio ainda é amostra do corpus
+  saida_dir: data/interim/escala
+
+split:                                  # pares conferidos (ida e volta) → treino e validação, por documento
+  frac_val_docs: 0.1                    # ~10% dos documentos de cada fonte vão inteiros para a validação
+  train: data/processed/qa_train.jsonl
+  val: data/processed/qa_val.jsonl
+  frac_val_vistos: 0.1                  # ~10% dos pares de treino (por fonte) saem do treino; os documentos ficam (MVP 6 B)
+  train_menos_vistos: data/processed/qa_train_menos_vistos.jsonl
+  val_vistos: data/processed/qa_val_vistos.jsonl
+perguntas_por_chunk: 3
+
+prompt:
+  system: >-
+    Você cria dados de treino para um modelo que responde perguntas sobre documentos do setor elétrico
+    brasileiro (ANEEL e CEMIG). Responda só com JSON, sem comentários.
+  user: |-
+    Documento: {titulo}
+    Como citar o documento: {referencia}
+    Seção: {secao}
+    Trecho:
+    <<<
+    {texto}
+    >>>
+
+    Escreva até {n} perguntas que este trecho responde, cada uma com a resposta.
+    Regras:
+    - A pergunta precisa se entender sozinha, sem o trecho. Comece toda pergunta com "Segundo {referencia}, " e depois diga o assunto. Nunca escreva "neste documento" ou "no trecho".
+    - Ponha na pergunta a condição que torna a resposta única: o item, a classe, a situação ou o período.
+    - Pergunta sobre tabela: diga o nome inteiro da coluna (por exemplo "TUSD em R$/MWh", "TE", nunca só "tarifa") e o valor de cada coluna da linha que muda a resposta (subgrupo, modalidade, posto, bitola do tronco…). Se o valor depender de duas entradas, dê as duas. Se você não souber dizer qual é a coluna, não pergunte.
+    - Pergunte só o que o trecho afirma. Não presuma fatos: se o pedido foi negado, não pergunte quem recebe. Ao perguntar uma data ou um valor, diga de que evento ou período ele é (publicação, protocolo, prazo, vigência, competência) e confira na evidência que é desse mesmo evento.
+    - Pergunte por um fato concreto: valor, prazo, data, percentual, nome, número, requisito. Nunca "o que se afirma", "o que diz" ou "o que é mencionado" sobre algo.
+    - Não pergunte a data, o número ou a ementa do próprio documento.
+    - A resposta é copiada do trecho, palavra por palavra: o menor pedaço que responde por completo, com a unidade ("2 segundos", não "em até 2 segundos após a perda da rede"). No máximo 15 palavras. Sem frase de abertura, sem repetir palavras da pergunta e sem rótulo como "Processo nº", "Despacho nº" ou "Resposta:".
+    - Se a resposta for uma lista, ela traz todos os itens. Se a lista inteira não couber em 15 palavras, pergunte por um item só, dizendo qual (por exemplo "na alínea d"), ou não pergunte.
+    - Não faça pergunta sobre palavras com erro de OCR ou letras trocadas.
+    - Não invente e não use conhecimento de fora.
+    - "evidencia" é a frase do trecho, copiada sem mudar nada, que contém a resposta.
+    - Se o trecho começar com o título e o cabeçalho de uma tabela, eles foram repetidos de antes do trecho: use-os para saber o que é cada coluna.
+    - Prefira fatos úteis: valores, prazos, percentuais, responsáveis, definições, requisitos técnicos. Ignore assinaturas, cabeçalhos de página e listas de destinatários.
+    - Se o trecho não tiver nada que valha uma pergunta, devolva [].
+
+    Formato: [{"pergunta": "...", "resposta": "...", "evidencia": "..."}]
+
+filtros:
+  max_palavras_resposta: 20
+  exigir_resposta_literal: true # os tokens da resposta aparecem em sequência no chunk (rodada 2)
+  rejeitar_reticencias: true    # resposta terminada em "..." foi cortada (rodada 2)
+  min_recall_resposta: 0.8      # fração dos tokens da resposta que estão no chunk
+  min_recall_evidencia: 0.9     # idem para a evidência
+  max_resposta_na_pergunta: 0.7 # fração dos tokens da resposta que já estão na pergunta
+  proibidas_na_pergunta: ["neste documento", "deste documento", "no trecho", "neste trecho", "do trecho", "no texto acima",
+                          "o que se afirma", "o que diz", "o que é mencionado", "o que se menciona"]   # vagas (rodada 3)
+  exigir_id_do_documento: true  # a pergunta cita o número do título ("3722", "5.1", "02.111")
+  recuperar_json: true          # lista inválida: aproveita cada objeto {...} válido sozinho (conta em json_recuperado)
+  prefixar_sem_documento: true  # pergunta sem o número do documento ganha "Segundo <referência>, " em vez de ser descartada
+
+referencia:                     # como a pergunta cita o documento (artigo pela primeira palavra do nome)
+  prefixo: "Segundo"
+  feminino: [portaria, resolução, nota, nd, norma, instrução]
+  masculino: [despacho, aviso, manual]
+  padrao: "o documento"
+
+limpeza:                        # antes dos filtros (rodada 2)
+  prefixos_resposta:            # sempre
+    - '(?i)^resposta\s*:\s*'
+  rotulos_de_numero:            # só quando a pergunta pede "número": "Processo nº 48500…" vira "48500…"
+    - '(?i)^(o |a )?(processo|despacho|of[ií]cio|portaria|resolu[cç][aã]o( normativa| autorizativa| homologat[oó]ria)?|nota t[eé]cnica|aviso)\s+n[º°o]?\.?\s*(?=\d)'
+
+ida_volta:                      # o próprio gerador responde à pergunta lendo o chunk; fica o par com Token F1 >= min_f1
+  min_f1: 0.6
+  max_new_tokens: 64
+  system: >-
+    Você responde perguntas usando só o trecho dado. Responda só com o pedaço do trecho que responde,
+    copiado sem mudar nada, sem frase de abertura.
+  user: |-
+    Trecho:
+    <<<
+    {texto}
+    >>>
+
+    Pergunta: {pergunta}
+
