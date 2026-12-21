@@ -22,7 +22,7 @@ rm -f "reports/train/.done_sft_$RODADA"
 unset HF_TOKEN HUGGING_FACE_HUB_TOKEN HUGGINGFACE_HUB_TOKEN WANDB_API_KEY
 export HF_HOME=/home/jovyan/.cache/huggingface TMPDIR=/home/jovyan/.tmp PYTHONDONTWRITEBYTECODE=1
 export HF_HUB_OFFLINE=1
-PY="$HOME/venvs/lumi/bin/python"
+source scripts/vm/escolher_python.sh  # AMBIENTE=venv (padrão) ou kernels
 ARGS=(--config "$CONFIG")
 [ -n "${LIMIT:-}" ] && ARGS+=(--limit "$LIMIT")
 [ -n "${RESUME:-}" ] && ARGS+=(--resume)

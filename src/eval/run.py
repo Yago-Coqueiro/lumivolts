@@ -68,6 +68,21 @@ def resumir(linhas: list[dict[str, Any]], extras: dict[str, Any]) -> dict[str, A
     }
 
 
+def por_fonte(
+    linhas: list[dict[str, Any]], val: list[dict[str, str]]
+) -> dict[str, dict[str, float]]:
+    """Token F1 de cada fonte (ANEEL e CEMIG têm dificuldades bem diferentes); vazio se a validação não diz a fonte."""
+    fonte = {q["id"]: q["fonte"] for q in val if q.get("fonte")}
+    grupos: dict[str, list[float]] = {}
+    for r in linhas:
+        if r["id"] in fonte:
+            grupos.setdefault(fonte[r["id"]], []).append(r["f1"])
+    return {
+        k: {"n": len(v), "token_f1": round(sum(v) / len(v), 4)}
+        for k, v in sorted(grupos.items())
+    }
+
+
 def sha256(caminho: Path) -> str:
     return hashlib.sha256(caminho.read_bytes()).hexdigest()[:16]
 
@@ -226,6 +241,7 @@ def main(argv: list[str] | None = None) -> int:
     m = resumir(
         linhas,
         {
+            "por_fonte": por_fonte(linhas, alvo),
             "prompt": nome_prompt,
             "adapter": a.adapter,
             "val": str(val_path),

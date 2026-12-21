@@ -35,6 +35,14 @@ def test_montar_tira_repetida_e_conflito():
     assert pares[0]["chunk_id"] == "cemig:1#0" and pares[0]["origem"] == "g"
 
 
+def test_memoria_guarda_uma_redacao_e_o_fato_continua_no_treino():
+    tres = ("Qual é o prazo no manual do APR Web da Cemig?", "Manual do APR Web da Cemig: qual prazo?", "Em quanto tempo, no manual?")
+    fatos = [_fato(0, perguntas=tres), _fato(1, "9 dias")]
+    memoria = M.separar_memoria(fatos, 5, random.Random(1))
+    assert [x["pergunta"] for x in memoria] == [tres[2]] and memoria[0]["fato"] == "cemig:1#0~g~0"  # com 2 redações o fato não cede nenhuma
+    assert list(fatos[0]["perguntas"].values()) == list(tres[:2]) and len(fatos[1]["perguntas"]) == 2
+
+
 def test_cli_tira_as_parecidas_com_a_validacao(tmp_path):
     (tmp_path / "cat.jsonl").write_text(json.dumps(DOC) + "\n", encoding="utf-8")
     outro = _fato(1, "gerente", ("Quem aprova o pedido no manual do APR Web da Cemig?",))

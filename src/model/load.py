@@ -10,6 +10,7 @@ cabeçalho validado e os menores tensores conferidos byte a byte contra o safe_o
 from __future__ import annotations
 
 import contextlib
+import importlib.util
 import json
 import logging
 import math
@@ -180,7 +181,9 @@ def carregar(snap: Path, device: str = "cuda", dtype: str = "bfloat16",
         if not torch.equal(ref, destinos[mapa[k]].detach().to("cpu", dtype=ref.dtype)):
             raise RuntimeError(f"peso {k} lido por pread diferente do safe_open")
     tok = transformers.AutoTokenizer.from_pretrained(snap)
-    info = {"casadas": len(mapa), "ignoradas": ignoradas, "sobrando": len(sobrando), "buffer_gb": round(maior / 2**30, 2)}
+    info = {"casadas": len(mapa), "ignoradas": ignoradas, "sobrando": len(sobrando), "buffer_gb": round(maior / 2**30, 2),
+            "torch": torch.__version__, "transformers": transformers.__version__,
+            "kernels_mamba": importlib.util.find_spec("mamba_ssm") is not None}
     if chunk_size:
         info["chunk_size"] = f"{chunk_size} em {mudar_chunk(model, chunk_size)} camadas"
     log.info("Lumi carregado por pread: %s", info)

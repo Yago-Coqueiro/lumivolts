@@ -168,6 +168,14 @@ python -m src.data.fatos amostra --conjunto piloto --gerador gemma --n 50   # pa
 python -m src.data.montar --config configs/montar/exp005.yaml
 ```
 
+## Leitura (EXP-006)
+
+`python -m src.data.leitura --config configs/leitura.yaml` corta os documentos da prioridade 1 em passagens de até 500 caracteres, sem tabelas, sumário nem histórico de revisões. Cada uma leva na frente o nome do documento e a seção.
+
+- **Por quê:** as perguntas cobrem só os fatos que o gerador escolheu. Treinar com o texto e com perguntas ao mesmo tempo deixa o modelo responder também sobre fatos que só viu no texto ([Pre-instruction-tuning](https://arxiv.org/abs/2402.12847), [Physics of LMs 3.1](https://arxiv.org/abs/2309.14316)).
+- **Sem efeito no estilo da resposta:** a passagem entra como texto corrido, fora do formato de conversa, com a perda só no texto.
+- **Volume:** 12.180 passagens de 185 documentos por época. As da ANEEL (3.607) aparecem 3 vezes, cada uma com outro nome do documento, porque ela tem 8 vezes menos texto que a CEMIG (8.573).
+
 ## Contaminação
 
 `src/data/contaminacao.py` tira do treino toda pergunta quase igual a uma do `test.csv` (Token F1 entre as duas perguntas ≥ 0,8). Nesta rodada saíram 2. O `test.csv` serve só para isso e para observar a **forma** das perguntas: nenhuma resposta dele é escrita, usada ou estimada.

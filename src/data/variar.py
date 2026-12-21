@@ -142,10 +142,13 @@ def main(argv: list[str] | None = None) -> int:
     for alvo in cfg["conjuntos"]:
         rng = random.Random(cfg["seed"])
         fatos = fatos_do_gerador(ler_parcial(Path(alvo["entrada"])), titulos, cfg_ref)
+        if n := alvo.get("amostra"):  # n fatos de cada fonte
+            fatos = [f for fonte in ("aneel", "cemig") for f in rng.sample([f for f in fatos if f["fonte"] == fonte], n)]
         if alvo.get("por_construcao"):
             fora = {x["doc_id"] for x in ler_parcial(Path(alvo["sem_docs_de"]))} if alvo.get("sem_docs_de") else set()
             fatos += [f for f in fatos_por_construcao(docs, catalogo, cfg["construcao"]) if f["doc_id"] not in fora]
-        pares = [r for f in fatos for r in redigir(f, catalogo[f["doc_id"]], alvo["redacoes"], cfg, rng)]
+        moldes = {**cfg, "moldes": alvo.get("moldes", cfg["moldes"])}
+        pares = [r for f in fatos for r in redigir(f, catalogo[f["doc_id"]], alvo["redacoes"], moldes, rng)]
         if a.limit:
             for r in pares[: a.limit * alvo["redacoes"]]:
                 log.info("%s → %s", r["pergunta"], r["resposta"])

@@ -22,7 +22,7 @@ rm -f "reports/eval/.done_val_$RODADA"
 unset HF_TOKEN HUGGING_FACE_HUB_TOKEN HUGGINGFACE_HUB_TOKEN
 export HF_HOME=/home/jovyan/.cache/huggingface TMPDIR=/home/jovyan/.tmp PYTHONDONTWRITEBYTECODE=1
 export HF_HUB_OFFLINE=1
-PY="$HOME/venvs/lumi/bin/python"
+source scripts/vm/escolher_python.sh  # AMBIENTE=venv (padrão) ou kernels
 ARGS=(--config "$CONFIG")
 [ -n "${LIMIT:-}" ] && ARGS+=(--limit "$LIMIT")
 [ -n "${ADAPTER:-}" ] && ARGS+=(--adapter "$ADAPTER")

@@ -75,6 +75,19 @@ def montar(blocos: list[tuple[list[dict[str, Any]], int]], catalogo: dict[str, d
     return pares, fora
 
 
+def separar_memoria(fatos: list[dict[str, Any]], por_fonte: int, rng: random.Random) -> list[dict[str, Any]]:
+    """Tira do treino a última redação de alguns fatos (`por_fonte` de cada). O fato continua no treino pelas outras
+    redações: quem acerta a que ficou de fora guardou o fato, não a frase."""
+    memoria = []
+    for fonte in ("aneel", "cemig"):
+        candidatos = [x for x in fatos if x["fonte"] == fonte and len(x["perguntas"]) >= 3]
+        for x in rng.sample(candidatos, min(por_fonte, len(candidatos))):
+            _, pergunta = x["perguntas"].popitem()
+            memoria.append({"id": f"{x['id']}~memoria", "pergunta": pergunta, "resposta": x["resposta"], "doc_id": x["doc_id"],
+                            "chunk_id": x["alvo"], "fonte": x["fonte"], "fato": x["id"], "origem": x["gerador"]})
+    return memoria
+
+
 def construcao(cfg: dict[str, Any], catalogo: dict[str, dict[str, Any]], copias: int, rng: random.Random) -> list[dict[str, Any]]:
     """Os pares certos por construção (assunto, datas), no mesmo formato dos outros."""
     cv = yaml.safe_load(Path(cfg["config"]).read_text(encoding="utf-8"))
@@ -107,6 +120,8 @@ def main(argv: list[str] | None = None) -> int:
     rng = random.Random(cfg["seed"])
     catalogo = {d["doc_id"]: d for d in ler_parcial(Path(cfg["catalogo"]))}
     blocos = [(list(ler_parcial(Path(b["arquivo"]))), b["copias"]) for b in cfg["fatos"]]
+    m = cfg.get("memoria", {"por_fonte": 0})
+    memoria = separar_memoria([x for fatos, _ in blocos for x in fatos], m["por_fonte"], random.Random(cfg["seed"]))
     pares, fora = montar(blocos, catalogo, cfg["peso_nome_principal"], rng)
     if a.limit:
         for x in pares[: a.limit * cfg["fatos"][0]["copias"]]:
@@ -120,6 +135,9 @@ def main(argv: list[str] | None = None) -> int:
     rng.shuffle(pares)
     saida = Path(cfg["saida"])
     gravar_jsonl(saida, pares)
+    if memoria:
+        no_treino = {x["fato"] for x in pares}  # o fato pode ter saído inteiro na contaminação
+        gravar_jsonl(Path(m["saida"]), [x for x in memoria if x["fato"] in no_treino])
     palavras = sorted(len(x["resposta"].split()) for x in pares)
     st = {"pares": len(pares), "fatos": len({x["fato"] for x in pares}), "documentos": len({x["doc_id"] for x in pares}),
           "por_fonte": contar(pares, "fonte"), "por_prioridade": contar(pares, "prioridade"), "por_origem": contar(pares, "origem"),

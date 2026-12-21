@@ -105,6 +105,7 @@ O diagnóstico do MVP 6 mostrou o caminho: a nota é cobertura × memória. As p
 | A. Gerador (portão) | Yago (VM) | `src/data/fatos.py`: fato com evidência, resposta curta e 3 perguntas, citando o documento como a prova cita. Gemma-4-26B-A4B e Qwen3.6-35B-A3B nos mesmos 56 alvos; **≥ 85% corretos** em 100 pares conferidos contra o texto; ADR-0006 | agora: código e testes prontos; piloto na fila da GPU |
 | B. `val_prova` | Yago + **time confere 20 pares cada** | ~300 perguntas feitas pelo segundo colocado do piloto, meio ANEEL e meio CEMIG, conferidas; arquivo congelado com sha; nenhuma no treino | a fazer |
 | C. Prioridade 1 | Yago (VM, até 11 h) | Fatos dos 185 documentos da prioridade 1; cobertura publicada em `02-dados.md` | a fazer |
+| C.2 Textos de leitura | Yago (sem GPU) | `src/data/leitura.py`: os documentos da prioridade 1 em passagens curtas com o nome do documento, prontos para o EXP-006 | feito (21/12): 12.180 passagens de 185 documentos; o `sft.py` treina com textos e perguntas juntos |
 | D. EXP-005 | Yago (VM, até 5 h) | EXP-004 + prioridade 1, comparado na `val_prova` | a fazer |
 | E. Fechar | Yago + **time faz o merge** | `EXP-005`, docs, PR | a fazer |
 
@@ -112,7 +113,7 @@ O diagnóstico do MVP 6 mostrou o caminho: a nota é cobertura × memória. As p
 
 | MVP | Etapa | Pronto quando | Status |
 | --- | --- | --- | --- |
-| 7 | A. Somar o LoRA | `src/model/fundir.py`: modelo completo em BF16, mesma resposta que o adaptador em 50 perguntas, manifesto 42/42 | a fazer |
+| 7 | A. Somar o LoRA | `src/model/fundir.py`: modelo completo em BF16, mesma resposta que o adaptador em 50 perguntas, manifesto 42/42 | agora: código e testes prontos na branch `mvp-7-modelo-publicado`; falta rodar com o modelo real |
 | 7 | B. Publicar | Conta e token do Hugging Face definidos pelo time; model card; dados versionados | a fazer |
 | 7 | C. Testar de fora | Baixar em ambiente limpo só com o model card; teste oficial de compatibilidade | a fazer |
 | 7.5 | A. Prioridades 2 e 3 | Fatos de despachos, especificações, votos e anexos | a fazer |

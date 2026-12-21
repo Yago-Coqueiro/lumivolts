@@ -45,3 +45,9 @@ conjuntos:
   - entrada: data/processed/qa_val.jsonl
     saida: data/processed/qa_val_prova.jsonl
     redacoes: 1
+  # Memória: 300 fatos que ESTÃO no treino, perguntados com moldes que o treino não usa. Diz se o modelo guardou o fato.
+  - entrada: data/processed/qa_train_menos_vistos.jsonl
+    saida: data/processed/memoria_prova.jsonl
+    redacoes: 1
+    amostra: 150                      # por fonte
+    moldes: {"Pelo que estabelece {o_nome}, {q}?": 1, "Sobre {o_nome}: {q}?": 1, "{Q}, nos termos {do_nome}?": 1}

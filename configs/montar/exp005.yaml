@@ -15,4 +15,5 @@ contaminacao:
     - data/processed/val_prova.jsonl
     - data/processed/qa_val_prova.jsonl
     - data/processed/qa_val_vistos_prova.jsonl
+memoria: {por_fonte: 150, saida: data/processed/memoria_exp005.jsonl}   # uma redação de 300 fatos do treino fica de fora
 saida: data/processed/qa_train_exp005.jsonl

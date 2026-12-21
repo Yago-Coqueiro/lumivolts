@@ -35,6 +35,15 @@ CONFIG=configs/eval_oficial.yaml ADAPTER=outputs/<exp>/epoca-N VAL=data/processe
 
 Os arquivos `qa_val_prova.jsonl` e `qa_val_vistos_prova.jsonl` são as duas validações com as perguntas reescritas no formato da prova ([`02-dados.md`](02-dados.md#redações)): mesmos fatos, mesmos gabaritos.
 
+Cada validação responde a uma pergunta diferente:
+
+| Arquivo (`data/processed/`) | O fato estava no treino? | O que mede |
+| --- | --- | --- |
+| `memoria_prova.jsonl` (300) | Sim, com outras redações | **Memória:** o modelo guardou o fato ou só a frase? |
+| `qa_val_vistos_prova.jsonl` (423) | Não, mas o documento sim | Quanto ele responde sobre o que não foi treinado |
+| `qa_val_prova.jsonl` (469) | Nem o fato nem o documento | Quanto ele responde sem nunca ter visto o documento |
+| `val_prova.jsonl` (MVP 6.5) | Pode estar ou não, como na prova | **A nota esperada:** cobertura × memória. É a que decide |
+
 ### A diferença é real ou sorte?
 
 `src/eval/comparar.py` (sem GPU) compara modelos pergunta a pergunta e refaz a média 10 mil vezes, sorteando os documentos com reposição (bootstrap pareado). Se o intervalo de 95% inteiro fica acima de zero, o modelo novo **ganha**; se contém zero, é **empate**, e a diferença pode ser só o sorteio das perguntas.

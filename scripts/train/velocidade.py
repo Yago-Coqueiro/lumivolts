@@ -3,12 +3,13 @@
 Uso (na VM, com a GPU livre):
   python scripts/train/velocidade.py --config configs/train/exp002_3ep.yaml --out reports/train/velocidade.json
   python scripts/train/velocidade.py ... --grade torch:256:2:4:1,auto:256:8:1:0 --lotes 4      # teste pequeno
-Cada item da grade é caminho:chunk_size:lote:acumulação:gradient_checkpointing.
+Cada item da grade é caminho:chunk_size:lote:acumulação:gradient_checkpointing[:linhas].
 - caminho: `torch` calcula a Mamba em PyTorch puro; `auto` usa os kernels (mamba-ssm, causal-conv1d) se o
   ambiente tiver, senão é igual ao `torch`.
 - chunk_size é o pedaço em que a Mamba calcula a sequência: o resultado é o mesmo em qualquer tamanho (os pedaços
   são emendados), mas o caminho em PyTorch puro completa cada texto até um múltiplo dele e custa chunk_size² por
   pedaço. Com textos de ~100 tokens, 256 desperdiça quase tudo.
+- linhas: emenda os exemplos do lote em N sequências (train.linhas em src/train/sft.py); sem ele, uma por exemplo.
 Antes de medir, o script prova a equivalência: logits e gradientes de cada caminho e chunk_size contra o PyTorch
 puro com o chunk_size original, nos mesmos exemplos.
 """
@@ -28,20 +29,20 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 log = logging.getLogger("velocidade")
-GRADE = "torch:256:2:4:1,torch:64:2:4:1,torch:32:2:4:1,torch:32:8:1:1,torch:32:2:4:0"
+GRADE = "torch:64:2:4:1,torch:64:8:1:1:2,torch:64:8:1:1:1,torch:64:8:1:0:2"
 FUNCOES = ("causal_conv1d_fn", "causal_conv1d_update", "mamba2_selective_state_update", "mamba2_chunk_scan",
            "mamba2_split_conv1d_scan_combined")
-Item = tuple[str, int, int, int, bool]
+Item = tuple[str, int, int, int, bool, int]
 
 
 def ler_grade(texto: str) -> list[Item]:
     grade = []
     for item in texto.split(","):
         caminho, *numeros = item.split(":")
-        if caminho not in ("torch", "auto") or len(numeros) != 4:
+        if caminho not in ("torch", "auto") or len(numeros) not in (4, 5):
             raise ValueError(f"item da grade inválido: {item}")
-        chunk, lote, acumular, ckpt = (int(x) for x in numeros)
-        grade.append((caminho, chunk, lote, acumular, bool(ckpt)))
+        chunk, lote, acumular, ckpt, linhas = (int(x) for x in (*numeros, 0)[:5])
+        grade.append((caminho, chunk, lote, acumular, bool(ckpt), linhas))
     return grade
 
 
@@ -65,10 +66,10 @@ def escolher_caminho(caminho: str, originais: dict[str, Any] = {}) -> None:  # n
         setattr(nh, nome, em_pytorch(f) if caminho == "torch" else f)
 
 
-def montar_lotes(exemplos: list[dict], tamanho: int, n: int, pad: int, device: str) -> list[dict[str, Any]]:
+def montar_lotes(exemplos: list[dict], tamanho: int, n: int, pad: int, device: str, linhas: int = 0) -> list[dict[str, Any]]:
     from src.train.sft import juntar
 
-    return [{k: v.to(device) for k, v in juntar(exemplos[i * tamanho:(i + 1) * tamanho], pad).items()} for i in range(n)]
+    return [{k: v.to(device) for k, v in juntar(exemplos[i * tamanho:(i + 1) * tamanho], pad, linhas).items()} for i in range(n)]
 
 
 def gradientes(model: Any, lote: dict[str, Any]) -> Any:
@@ -119,19 +120,44 @@ def equivalencia(model: Any, lotes: list[dict[str, Any]], pares: list[tuple[str,
     return saida
 
 
+def isolamento(model: Any, exemplos: list[dict], device: str) -> dict[str, float]:
+    """O mesmo exemplo sozinho e emendado atrás dos outros. Perda e escolhas parecidas: o </s> separa mesmo."""
+    import torch
+
+    from src.train.sft import IGNORAR, em_linhas
+
+    def nas_respostas(x: dict[str, list[int]]) -> tuple[Any, Any]:
+        with torch.no_grad():
+            logits = model(input_ids=torch.tensor([x["input_ids"]], device=device)).logits[0, :-1].float()
+        alvo = torch.tensor(x["labels"][1:], device=device)
+        return logits[alvo != IGNORAR], alvo[alvo != IGNORAR]
+
+    model.eval()
+    partes = [nas_respostas(x) for x in exemplos]
+    sozinho, alvo = torch.cat([lg for lg, _ in partes]), torch.cat([a for _, a in partes])
+    emendado, _ = nas_respostas(em_linhas(exemplos, 1)[0])
+    perda = torch.nn.functional.cross_entropy
+    saida = {"exemplos": len(exemplos), "perda_sozinho": round(float(perda(sozinho, alvo)), 4),
+             "perda_emendado": round(float(perda(emendado, alvo)), 4),
+             "mesma_escolha": round(float((sozinho.argmax(-1) == emendado.argmax(-1)).float().mean()), 4)}
+    log.info("isolamento: %s", saida)
+    return saida
+
+
 def medir(model: Any, base: Any, exemplos: list[dict], item: Item, n: int, pad: int, device: str) -> dict[str, Any]:
     import torch
 
     from src.model.load import mudar_chunk
 
-    caminho, chunk, tamanho, acumular, ckpt = item
+    caminho, chunk, tamanho, acumular, ckpt, linhas = item
     escolher_caminho(caminho)
     mudar_chunk(model, chunk)
     base.gradient_checkpointing_enable() if ckpt else base.gradient_checkpointing_disable()
     model.train()
     opt = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=0.0)
-    lotes = montar_lotes(exemplos, tamanho, (n + 1) * acumular, pad, device)
-    linha: dict[str, Any] = {"caminho": caminho, "chunk_size": chunk, "lote": tamanho, "acumular": acumular, "checkpointing": ckpt}
+    lotes = montar_lotes(exemplos, tamanho, (n + 1) * acumular, pad, device, linhas)
+    linha: dict[str, Any] = {"caminho": caminho, "chunk_size": chunk, "lote": tamanho, "acumular": acumular, "checkpointing": ckpt,
+                             "linhas": linhas or tamanho}
     try:
         torch.cuda.empty_cache()
         torch.cuda.reset_peak_memory_stats()
@@ -171,7 +197,7 @@ def main(argv: list[str] | None = None) -> int:
 
     from src.infer.prompts import escolher
     from src.model.load import carregar
-    from src.train.sft import ler_pares, tokenizar
+    from src.train.sft import fim_da_resposta, ler_pares, tokenizar
 
     cfg = yaml.safe_load(Path(a.config).read_text(encoding="utf-8"))
     icfg = yaml.safe_load(Path(cfg["infer_config"]).read_text(encoding="utf-8"))
@@ -185,10 +211,10 @@ def main(argv: list[str] | None = None) -> int:
     torch.manual_seed(cfg["seed"])
     model = get_peft_model(base, LoraConfig(r=lc["r"], lora_alpha=lc["alpha"], lora_dropout=lc["dropout"],
                                             target_modules=lc["target_modules"], task_type="CAUSAL_LM"))
-    pares = ler_pares(Path(cfg["data"]["train"]), None)
+    pares = ler_pares(cfg["data"]["train"], None)
     random.Random(cfg["seed"]).shuffle(pares)
-    precisa = max((a.lotes + 1) * lote * acumular for _, _, lote, acumular, _ in grade)
-    exemplos, _ = tokenizar(tok, pares[: 2 * precisa], escolher(icfg, cfg["prompt"]), icfg["stop_tokens"][0],
+    precisa = max((a.lotes + 1) * lote * acumular for _, _, lote, acumular, _, _ in grade)
+    exemplos, _ = tokenizar(tok, pares[: 2 * precisa], escolher(icfg, cfg["prompt"]), fim_da_resposta(cfg["train"], icfg),
                             cfg["train"]["max_seq_len"])
     tamanhos = sorted(len(x["input_ids"]) for x in exemplos)
     log.info("tokens por exemplo: mediana %d, máximo %d", tamanhos[len(tamanhos) // 2], tamanhos[-1])
@@ -203,6 +229,7 @@ def main(argv: list[str] | None = None) -> int:
         # lotes de 2: com o chunk de 256, o gradiente de 8 exemplos sem checkpointing não cabe nos 26 GiB
         "equivalencia": equivalencia(model, montar_lotes(exemplos, 2, 12, pad, device),
                                      sorted({(caminho, chunk) for caminho, chunk, *_ in grade}), int(base.config.chunk_size)),
+        "isolamento": isolamento(model, exemplos[:16], device),
         "velocidade": [medir(model, base, exemplos, item, a.lotes, pad, device) for item in grade],
     }
     out = Path(a.out)

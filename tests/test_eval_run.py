@@ -116,3 +116,10 @@ def test_retomada_recusa_rodada_diferente(tmp_path, modelo_mini):
     )
     with pytest.raises(SystemExit, match="outra rodada"):
         run.main(args)
+
+
+def test_por_fonte_separa_as_medias_e_aceita_validacao_sem_fonte():
+    linhas = [{"id": "1", "f1": 1.0}, {"id": "2", "f1": 0.5}, {"id": "3", "f1": 0.0}]
+    val = [{"id": "1", "fonte": "aneel"}, {"id": "2", "fonte": "cemig"}, {"id": "3", "fonte": "cemig"}]
+    assert run.por_fonte(linhas, val) == {"aneel": {"n": 1, "token_f1": 1.0}, "cemig": {"n": 2, "token_f1": 0.25}}
+    assert run.por_fonte(linhas, [{"id": "1"}]) == {}
