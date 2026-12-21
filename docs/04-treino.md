@@ -15,7 +15,7 @@
 
 ## Configuração de partida
 
-`configs/train/lora_bf16.yaml`, lida por `src/train/sft.py`. O prompt de treino é o mesmo da inferência (`infer_config` + `prompt`). A loss cobre só a resposta e o `<|im_end|>`: o prompt recebe rótulo -100. Esqueleto testado só em CPU, com o modelo mini (`src/model/mini.py`, um Llama aleatório criado na hora). **Nenhum treino real rodou ainda.**
+`configs/train/lora_bf16.yaml`, lida por `src/train/sft.py`. O prompt de treino é o mesmo da inferência (`infer_config` + `prompt`). A loss cobre só a resposta e o `<|im_end|>`: o prompt recebe rótulo -100. Para testar sem GPU existe o modelo mini (`src/model/mini.py`, um Llama aleatório criado na hora).
 
 Valores de partida (resumo):
 
@@ -43,6 +43,19 @@ data:
 
 `train.salvar_por_epoca: true` grava o adapter em `<output_dir>/epoca-N` no fim de cada época, para avaliar as épocas separadamente (os checkpoints de passo giram com `save_total_limit`). O EXP-002 (`configs/train/exp002_3ep.yaml`) usa isso com 3 épocas e `qa_train_menos_vistos`. `data.val: null` treina sem `eval_loss` (modelo final, `configs/train/exp003_final.yaml`, com `qa_tudo`). `scripts/train/sft_vm.sh` só aceita `LIMIT` com uma config `*_teste.yaml`, que tem `output_dir` próprio.
 
+## O que os treinos já mostraram
+
+| | EXP-001 | EXP-002 |
+| --- | --- | --- |
+| Pares × épocas | 4.226 × 2 | 3.803 × 3 |
+| Passos (lote efetivo 8) | 1.058 | 1.428 |
+| Tempo na VM | 1 h 45 min | 2 h 20 min |
+| Segundos por passo, fora as avaliações | ~4,5 | 4,4 |
+| Token F1 na `qa_val` | 0,2408 | 0,2544 (3ª época) |
+
+- O F1 sobe até a 3ª época; o melhor número de épocas ainda não apareceu.
+- **Não escolher a época pela loss de validação:** no EXP-002 ela tem o mínimo no passo 800 (1,718) e termina em 1,862, enquanto o F1 cresce. Avaliar o adapter de cada época com `src.eval.run`.
+
 ## Regras de uso da GPU
 
 - Rodar primeiro com `--limit 50` para checar se o loss cai e se a saída faz sentido.
@@ -53,5 +66,5 @@ data:
 ## Problemas conhecidos
 
 - `from_pretrained` (bf16 e 4-bit) morre no vigia de memória da VM na carga: usar `src/model/load.py`.
-- Kernels Mamba sem build para aarch64/sm_121 e sem gcc na VM: fallback PyTorch (medir a época no MVP 5).
+- Kernels Mamba sem build para aarch64/sm_121 no pip e sem gcc na VM: fallback PyTorch, ~4,4 s por passo de 8 exemplos.
 - O Lumi não para sozinho sem `<|im_end|>` nos ids de parada (o `generation_config` só tem `</s>`).
