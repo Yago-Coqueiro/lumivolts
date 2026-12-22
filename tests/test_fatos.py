@@ -234,3 +234,10 @@ def test_rodar_de_ponta_a_ponta_e_retoma(tmp_path, monkeypatch):
         assert "10 dias úteis" in (pasta / "gemma_amostra.md").read_text(encoding="utf-8")
     finally:
         http.shutdown()
+
+
+def test_gerador_muda_o_servidor_so_no_que_declara():
+    cfg = {"servidor": {"paralelo": 8, "contexto": 7168, "porta": 8099},
+           "geradores": {"gemma": {"repo": "x", "servidor": {"paralelo": 16}}, "qwen": {"repo": "y"}}}
+    assert F.config_do_servidor(cfg, "gemma") == {"paralelo": 16, "contexto": 7168, "porta": 8099}
+    assert F.config_do_servidor(cfg, "qwen") == cfg["servidor"]

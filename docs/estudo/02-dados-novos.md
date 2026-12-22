@@ -27,7 +27,8 @@ A página 01 mostrou que a nota é **cobertura × memória**: o modelo só acert
 5. **Quantização (4 bits).** Guardar cada peso com menos bits. Um modelo de 26 bilhões de parâmetros cabe em 13,5 GiB e roda na nossa GPU. Usamos isso só para **gerar dados**; o modelo que treinamos e entregamos continua em BF16.
 6. **Kernel.** Um programa feito sob medida para a GPU fazer uma conta específica. Os kernels da Mamba fazem a mesma conta que o PyTorch comum, só que muito mais rápido.
 7. **Gradient checkpointing.** Economiza memória refazendo contas na volta do treino em vez de guardá-las. Desligado, o treino fica mais rápido e usa mais memória. Com os kernels, a memória coube (11 GB).
-8. **Teacher forcing.** Dar ao modelo a resposta certa até o token anterior e ver se ele acerta o próximo. Se acerta todos, a geração gulosa sai igual ao gabarito. É assim que `memoria.py` mede sem gerar texto.
+8. **Contaminação.** Quando uma pergunta da validação, ou quase igual a ela, aparece no treino, a nota sobe sem o modelo ter aprendido mais. Tiramos do treino a pergunta **do mesmo documento** quase igual a uma da validação (Token F1 ≥ 0,8 entre as duas). A de outro documento fica: "qual é o objeto da TS nº 40?" não entrega a resposta sobre a TS nº 37. Comparar com todas jogava fora ~800 perguntas boas.
+9. **Teacher forcing.** Dar ao modelo a resposta certa até o token anterior e ver se ele acerta o próximo. Se acerta todos, a geração gulosa sai igual ao gabarito. É assim que `memoria.py` mede sem gerar texto.
 
 ## A banca pode perguntar
 
@@ -35,6 +36,7 @@ A página 01 mostrou que a nota é **cobertura × memória**: o modelo só acert
 - **Como sabem que os dados estão certos?** Filtros sem modelo (a resposta precisa estar no trecho), ida e volta, juiz e conferência humana: 100 fatos conferidos contra o texto, nenhum errado.
 - **Por que a validação vem de outro gerador?** Se treino e validação viessem do mesmo, o modelo poderia ganhar só por imitar o jeito de perguntar do gerador.
 - **Por que não juntar várias perguntas numa linha, se seria mais rápido?** Esta versão do modelo não separa as perguntas emendadas. Ele usaria a anterior como exemplo, coisa que a prova não dá.
+- **Como garantem que a validação não vazou para o treino?** Nenhum par da validação entra no treino, e toda pergunta de treino do mesmo documento quase igual a uma dela sai. Medimos também quantas perguntas da validação têm uma gêmea no treino: 53% no EXP-002 e 46% no EXP-004 (documentos vistos), então a comparação entre os dois é justa.
 - **O que é "prioridade 1"?** Os tipos de documento sobre os quais a prova pergunta: atos principais da ANEEL e normas da CEMIG. Despachos, votos e anexos ficam para depois.
 
 ## Onde ver no repositório

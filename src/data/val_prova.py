@@ -6,12 +6,16 @@ Lê os fatos aprovados do conjunto `val` (gerados e conferidos na VM por `script
 fatos de cada fonte, uma pergunta por fato, e grava no formato que `src.eval.run` lê. Grava também uma folha de
 conferência à mão por pessoa, sem repetir par entre as folhas. Depois de conferida, a val_prova fica congelada: o sha256
 que este script mostra vai para docs/03-avaliacao.md, e `src.data.montar` tira do treino as perguntas quase iguais.
+
+O que a conferência reprovar vai para `excluir` na config e sai do arquivo; o sorteio e as folhas não mudam com isso, e
+uma folha que já existe não é reescrita (ela pode ter as marcas de quem conferiu).
 """
 
 from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import logging
 import random
 from pathlib import Path
@@ -58,7 +62,7 @@ def folhas(linhas: list[dict[str, Any]], pessoas: list[str], por_pessoa: int, rn
 
 def folha_md(pessoa: str, pares: list[dict[str, Any]], alvos: dict[str, dict[str, Any]], sha: str) -> str:
     md = [f"# Conferência da val_prova: {pessoa}", "",
-          f"{len(pares)} pares sorteados da `val_prova` (sha256 `{sha[:16]}`). Para cada um, leia o trecho e marque:",
+          f"{len(pares)} pares sorteados da `val_prova` (sorteio `{sha[:16]}`). Para cada um, leia o trecho e marque:",
           "", "- **certo**: a resposta está no trecho e responde à pergunta;",
           "- **ambíguo**: a pergunta, sem o trecho, admite outra resposta (falta dizer de qual item, tabela ou caso);",
           "- **errado**: a resposta não bate com o trecho.", "",
@@ -83,14 +87,24 @@ def main(argv: list[str] | None = None) -> int:
     alvos = {x["id"]: x for x in ler_parcial(Path(cfg["alvos"]))}
     rng = random.Random(cfg["seed"])
     linhas = [linha(x) for x in escolher(fatos, cfg["por_fonte"], rng)]
+    excluir = set(cfg.get("excluir") or [])
+    if fora := excluir - {x["id"] for x in linhas}:
+        log.warning("%d ids de excluir não estão no sorteio: %s", len(fora), sorted(fora)[:5])
+    val = [x for x in linhas if x["id"] not in excluir]
     saida = Path(cfg["saida"])
-    gravar_jsonl(saida, linhas)
+    gravar_jsonl(saida, val)
     sha = hashlib.sha256(saida.read_bytes()).hexdigest()
+    sorteio = hashlib.sha256("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in linhas).encode()).hexdigest()
     conf = cfg["conferencia"]
-    for pessoa, pares in folhas(linhas, conf["pessoas"], conf["por_pessoa"], rng).items():
-        gravar_atomico(Path(conf["pasta"]) / f"conferir_{pessoa}.md", folha_md(pessoa, pares, alvos, sha))
-    por_fonte = {f: sum(x["fonte"] == f for x in linhas) for f in FONTES}
-    log.info("%d perguntas de %d fatos aprovados (%s) em %s · sha256 %s", len(linhas), len(fatos), por_fonte, saida, sha)
+    for pessoa, pares in folhas(linhas, conf["pessoas"], conf["por_pessoa"], rng).items():  # do sorteio inteiro
+        arquivo = Path(conf["pasta"]) / f"conferir_{pessoa}.md"
+        if arquivo.exists():
+            log.info("%s já existe: não reescrevo", arquivo)
+            continue
+        gravar_atomico(arquivo, folha_md(pessoa, pares, alvos, sorteio))
+    por_fonte = {f: sum(x["fonte"] == f for x in val) for f in FONTES}
+    log.info("%d perguntas de %d fatos aprovados (%s; %d excluídas na conferência) em %s · sha256 %s", len(val), len(fatos),
+             por_fonte, len(linhas) - len(val), saida, sha)
     return 0
 
 

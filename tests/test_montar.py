@@ -1,5 +1,6 @@
 import json
 import random
+from pathlib import Path
 
 import yaml
 
@@ -59,3 +60,33 @@ def test_cli_tira_as_parecidas_com_a_validacao(tmp_path):
     st = json.loads((tmp_path / "treino.stats.json").read_text(encoding="utf-8"))
     assert list(st["parecidas_tiradas"].values()) == [0, 1] and st["por_fonte"] == {"cemig": 2}
     assert M.main(["--config", str(tmp_path / "cfg.yaml"), "--limit", "1"]) == 0
+
+
+def test_cli_so_mesmo_documento_mantem_o_molde_de_outro_documento(tmp_path):
+    (tmp_path / "cat.jsonl").write_text(json.dumps(DOC) + "\n", encoding="utf-8")
+    outro = _fato(1, "gerente", ("Quem aprova o pedido no manual do APR Web da Cemig?",))
+    (tmp_path / "fatos.jsonl").write_text("".join(json.dumps(x) + "\n" for x in (_fato(), outro)), encoding="utf-8")
+    val = [{"pergunta": "Quem aprova o pedido, no manual do APR Web da Cemig?", "doc_id": "cemig:2"},  # gêmea de outro documento
+           {"pergunta": "Qual é o prazo, no manual do APR Web da Cemig?", "doc_id": "cemig:1"}]  # gêmea do mesmo documento
+    (tmp_path / "val.jsonl").write_text("".join(json.dumps(x) + "\n" for x in val), encoding="utf-8")
+    cfg = {"seed": 42, "catalogo": str(tmp_path / "cat.jsonl"), "fatos": [{"arquivo": str(tmp_path / "fatos.jsonl"), "copias": 2}],
+           "peso_nome_principal": 1.0, "saida": str(tmp_path / "treino.jsonl"),
+           "contaminacao": {"limite": 0.8, "so_mesmo_documento": True, "referencias": [str(tmp_path / "val.jsonl")]}}
+    (tmp_path / "cfg.yaml").write_text(yaml.safe_dump(cfg, allow_unicode=True), encoding="utf-8")
+    assert M.main(["--config", str(tmp_path / "cfg.yaml")]) == 0
+    pares = [json.loads(x) for x in (tmp_path / "treino.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert [p["resposta"] for p in pares] == ["gerente"]  # as duas redações do prazo saem; a do gerente fica
+
+
+def test_construcao_deixa_de_fora_os_documentos_da_qa_val(tmp_path):
+    ato = {"id": "aneel:1", "fonte": "aneel", "tipo": "Aviso de Tomada de Subsídios", "texto": "aberta.",
+           "meta": {"data_documento": "2026-09-30", "data_publicacao": "2026-10-01"}}
+    cat = {"aneel:1": {"doc_id": "aneel:1", "fonte": "aneel", "nome": "Tomada de Subsídios ANEEL nº 24/2026", "artigo": "a",
+                       "assunto": "colher sugestões", "apelidos": ["Tomada de Subsídios nº 24/2026"], "parte": "principal", "prioridade": 1}}
+    (tmp_path / "docs.jsonl").write_text(json.dumps(ato) + "\n", encoding="utf-8")
+    cv = yaml.safe_load(Path("configs/variar.yaml").read_text(encoding="utf-8")) | {"docs": str(tmp_path / "docs.jsonl")}
+    (tmp_path / "variar.yaml").write_text(yaml.safe_dump(cv, allow_unicode=True), encoding="utf-8")
+    (tmp_path / "qa_val.jsonl").write_text(json.dumps({"doc_id": "aneel:1"}) + "\n", encoding="utf-8")
+    cfg = {"config": str(tmp_path / "variar.yaml")}
+    assert {p["origem"] for p in M.construcao(cfg, cat, 2, random.Random(0))} == {"construcao"}
+    assert M.construcao({**cfg, "sem_docs_de": str(tmp_path / "qa_val.jsonl")}, cat, 2, random.Random(0)) == []

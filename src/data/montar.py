@@ -89,21 +89,28 @@ def separar_memoria(fatos: list[dict[str, Any]], por_fonte: int, rng: random.Ran
 
 
 def construcao(cfg: dict[str, Any], catalogo: dict[str, dict[str, Any]], copias: int, rng: random.Random) -> list[dict[str, Any]]:
-    """Os pares certos por construção (assunto, datas), no mesmo formato dos outros."""
+    """Os pares certos por construção (assunto, datas), no mesmo formato dos outros. Com sem_docs_de, ficam de fora os
+    documentos desse arquivo (a qa_val mede documentos que o treino não viu, como no EXP-004)."""
     cv = yaml.safe_load(Path(cfg["config"]).read_text(encoding="utf-8"))
+    fora = {x["doc_id"] for x in ler_parcial(Path(cfg["sem_docs_de"]))} if cfg.get("sem_docs_de") else set()
     pares = []
     for f in fatos_por_construcao(ler_parcial(Path(cv["docs"])), catalogo, cv["construcao"]):
+        if f["doc_id"] in fora:
+            continue
         doc = catalogo[f["doc_id"]]
         pares += [{**p, "prioridade": doc["prioridade"], "origem": "construcao"} for p in redigir(f, doc, copias, cv, rng)]
     return pares
 
 
-def perguntas_de(caminho: Path) -> list[str]:
-    """As perguntas de uma referência: CSV do Kaggle (question) ou JSONL nosso (pergunta)."""
+def perguntas_de(caminho: Path) -> tuple[list[str], list[str | None]]:
+    """As perguntas de uma referência e o documento de cada uma: CSV do Kaggle (question, sem documento) ou JSONL nosso
+    (pergunta e doc_id)."""
     if caminho.suffix == ".csv":
         with caminho.open(encoding="utf-8", newline="") as fh:
-            return [linha["question"] for linha in csv.DictReader(fh)]
-    return [r["pergunta"] for r in ler_parcial(caminho)]
+            perguntas = [linha["question"] for linha in csv.DictReader(fh)]
+        return perguntas, [None] * len(perguntas)
+    linhas = list(ler_parcial(caminho))
+    return [r["pergunta"] for r in linhas], [r.get("doc_id") for r in linhas]
 
 
 def contar(pares: Iterable[dict[str, Any]], campo: str) -> dict[str, int]:
@@ -129,9 +136,10 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if c := cfg.get("construcao"):
         pares += construcao(c, catalogo, c["copias"], rng)
-    tiradas = {}
-    for ref in cfg["contaminacao"]["referencias"]:
-        pares, tiradas[ref] = tirar_parecidas(pares, perguntas_de(Path(ref)), cfg["contaminacao"]["limite"])
+    tiradas, cont = {}, cfg["contaminacao"]
+    for ref in cont["referencias"]:
+        perguntas, docs = perguntas_de(Path(ref))
+        pares, tiradas[ref] = tirar_parecidas(pares, perguntas, cont["limite"], docs if cont.get("so_mesmo_documento") else None)
     rng.shuffle(pares)
     saida = Path(cfg["saida"])
     gravar_jsonl(saida, pares)

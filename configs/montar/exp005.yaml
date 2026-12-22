@@ -1,15 +1,17 @@
-# Treino do EXP-005: prioridade 1 + os fatos antigos que passaram na conferência nova. Sem GPU:
+# Treino do EXP-005: prioridade 1 + os fatos antigos como entraram no EXP-004 (sem a conferência nova, para que só a
+# prioridade 1 mude entre os dois; a conferência dos antigos é outra pergunta, medida à parte). Sem GPU:
 #   python -m src.data.montar --config configs/montar/exp005.yaml [--limit 5]
 seed: 42
 catalogo: data/interim/catalogo.jsonl
 fatos:                                # copias = perguntas por fato em cada época
   - {arquivo: data/interim/fatos/p1-aneel/gemma.jsonl, copias: 3}
   - {arquivo: data/interim/fatos/p1-cemig/gemma.jsonl, copias: 3}
-  - {arquivo: data/interim/fatos/antigos/gemma.jsonl, copias: 3}
-construcao: {config: configs/variar.yaml, copias: 3}
+  - {arquivo: data/interim/fatos/antigos/gemma_filtrado.jsonl, copias: 3}   # os 3.803 fatos do gerador no EXP-004 (fatos.py importar)
+construcao: {config: configs/variar.yaml, copias: 3, sem_docs_de: data/processed/qa_val.jsonl}   # como no EXP-004
 peso_nome_principal: 0.6              # o resto das perguntas cita o documento por um apelido
 contaminacao:
   limite: 0.8                         # Token F1 entre as duas perguntas
+  so_mesmo_documento: true            # com validação, só sai a gêmea do mesmo documento; o test.csv não tem documento e compara com todas
   referencias:                        # só a pergunta é comparada; nenhuma resposta da prova existe aqui
     - data/raw/test.csv
     - data/processed/val_prova.jsonl

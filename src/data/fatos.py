@@ -490,8 +490,13 @@ def amostra(fatos: list[dict[str, Any]], alvos: dict[str, Alvo], n: int, seed: i
 # ---------- CLI ----------
 
 
+def config_do_servidor(cfg: dict[str, Any], gerador: str) -> dict[str, Any]:
+    """O bloco `servidor`, com o que o gerador muda nele (ex.: o Gemma cabe com mais conversas ao mesmo tempo)."""
+    return {**cfg["servidor"], **cfg["geradores"][gerador].get("servidor", {})}
+
+
 def abrir_servidor(cfg: dict[str, Any], gerador: str) -> Servidor:
-    return Servidor(cfg["servidor"], pesos(cfg["geradores"][gerador]), Path("reports/qa") / f"llama_{gerador}.log")
+    return Servidor(config_do_servidor(cfg, gerador), pesos(cfg["geradores"][gerador]), Path("reports/qa") / f"llama_{gerador}.log")
 
 
 def carregar_alvos(cfg: dict[str, Any], conjunto: str, pasta: Path) -> list[Alvo]:

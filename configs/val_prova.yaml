@@ -6,6 +6,7 @@ fatos: data/interim/fatos/val/qwen.jsonl       # o Qwen faz a val; o Gemma, o tr
 alvos: data/interim/fatos/val/alvos.jsonl
 por_fonte: 150                                 # ~300 perguntas, meio ANEEL e meio CEMIG
 saida: data/processed/val_prova.jsonl
+excluir:                                       # ids que a conferência à mão reprovou (saem do arquivo)
 conferencia:                                   # folhas para conferir à mão, sem repetir par
   pessoas: [yago, felipe]
   por_pessoa: 20

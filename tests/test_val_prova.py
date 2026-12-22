@@ -44,3 +44,20 @@ def test_main_grava_no_formato_da_avaliacao_e_a_folha_traz_o_trecho(tmp_path):
     assert len(val) == 10 and all(x["pergunta"].startswith("Qual é o prazo") for x in val)
     folha = (tmp_path / "conf" / "conferir_yago.md").read_text(encoding="utf-8")
     assert folha.count("**Pergunta:**") == 4 and "em até" in folha
+
+
+def test_excluir_tira_do_arquivo_sem_mudar_o_sorteio_nem_reescrever_a_folha(tmp_path):
+    fatos, alvos = tmp_path / "f.jsonl", tmp_path / "a.jsonl"
+    fatos.write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in FATOS), encoding="utf-8")
+    alvos.write_text("".join(json.dumps({"id": x["alvo"], "texto": x["evidencia"]}) + "\n" for x in FATOS), encoding="utf-8")
+    cfg = {"seed": 42, "fatos": str(fatos), "alvos": str(alvos), "por_fonte": 5, "saida": str(tmp_path / "val.jsonl"),
+           "conferencia": {"pessoas": ["yago"], "por_pessoa": 4, "pasta": str(tmp_path / "conf")}}
+    (tmp_path / "c.yaml").write_text(yaml.safe_dump(cfg), encoding="utf-8")
+    assert V.main(["--config", str(tmp_path / "c.yaml")]) == 0
+    antes = [x["id"] for x in ler_val(tmp_path / "val.jsonl")]
+    folha = tmp_path / "conf" / "conferir_yago.md"
+    folha.write_text(folha.read_text(encoding="utf-8").replace("- [ ] certo", "- [x] certo", 1), encoding="utf-8")
+    (tmp_path / "c.yaml").write_text(yaml.safe_dump({**cfg, "excluir": [antes[0]]}), encoding="utf-8")
+    assert V.main(["--config", str(tmp_path / "c.yaml")]) == 0
+    assert [x["id"] for x in ler_val(tmp_path / "val.jsonl")] == antes[1:]
+    assert "- [x] certo" in folha.read_text(encoding="utf-8")  # as marcas de quem conferiu ficam
