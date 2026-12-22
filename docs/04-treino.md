@@ -41,7 +41,7 @@ data:
   val: data/processed/qa_val.jsonl
 ```
 
-`train.salvar_por_epoca: true` grava o adapter em `<output_dir>/epoca-N` no fim de cada época, para avaliar as épocas separadamente (os checkpoints de passo giram com `save_total_limit`). O EXP-002 (`configs/train/exp002_3ep.yaml`) usa isso com 3 épocas e `qa_train_menos_vistos`. `scripts/train/sft_vm.sh` só aceita `LIMIT` com uma config `*_teste.yaml`, que tem `output_dir` próprio.
+`train.salvar_por_epoca: true` grava o adapter em `<output_dir>/epoca-N` no fim de cada época, para avaliar as épocas separadamente (os checkpoints de passo giram com `save_total_limit`). O EXP-002 (`configs/train/exp002_3ep.yaml`) usa isso com 3 épocas e `qa_train_menos_vistos`. `data.val: null` treina sem `eval_loss` (modelo final, `configs/train/exp003_final.yaml`, com `qa_tudo`). `scripts/train/sft_vm.sh` só aceita `LIMIT` com uma config `*_teste.yaml`, que tem `output_dir` próprio.
 
 ## Regras de uso da GPU
 
