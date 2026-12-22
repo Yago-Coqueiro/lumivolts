@@ -80,15 +80,17 @@ data:
 
 ## O que os treinos já mostraram
 
-| | EXP-001 | EXP-002 |
-| --- | --- | --- |
-| Pares × épocas | 4.226 × 2 | 3.803 × 3 |
-| Passos (lote efetivo 8) | 1.058 | 1.428 |
-| Tempo na VM | 1 h 45 min | 2 h 20 min |
-| Segundos por passo, fora as avaliações | ~4,5 | 4,4 |
-| Token F1 na `qa_val` | 0,2408 | 0,2544 (3ª época) |
+| | EXP-001 | EXP-002 | EXP-004 |
+| --- | --- | --- | --- |
+| Pares × épocas | 4.226 × 2 | 3.803 × 3 | 12.261 × 4 (4.107 fatos, 3 redações) |
+| Passos (lote efetivo 8) | 1.058 | 1.428 | 6.132 |
+| Tempo na VM | 1 h 45 min | 2 h 20 min | 1 h 51 min |
+| Segundos por passo, fora as avaliações | ~4,5 | 4,4 | 2,16 e, com os kernels, 0,70 |
+| Token F1 na `qa_val` | 0,2408 | 0,2544 (3ª época) | — |
+| Perfil oficial: `qa_val_prova` · vistos | — | 0,2455 · 0,2791 (3ª época) | 0,2954 · 0,3413 (4ª época) |
 
-- O F1 sobe até a 3ª época; o melhor número de épocas ainda não apareceu.
+- No EXP-002, o F1 sobe até a 3ª época, a última.
+- No EXP-004, a memória sobe até a 4ª época (0,50 · 0,78 · 0,92 · 0,97). Os vistos param de subir na 2ª, mas não pioram depois. Por isso o EXP-005 também treina 4 épocas.
 - **Não escolher a época pela loss de validação:** no EXP-002 ela tem o mínimo no passo 800 (1,718) e termina em 1,862, enquanto o F1 cresce. Avaliar o adapter de cada época com `src.eval.run`.
 
 ## Regras de uso da GPU

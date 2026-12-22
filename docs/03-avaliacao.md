@@ -60,6 +60,8 @@ Nos resultados que já temos:
 | --- | --- | --- | --- | --- |
 | EXP-001 → EXP-002 (3 épocas) | `qa_val` | +0,0136 | [−0,0052, +0,0387] | empate |
 | EXP-002, 2ª → 3ª época | `qa_val_vistos` | +0,0156 | [+0,0028, +0,0302] | ganha |
+| EXP-002 → EXP-004 (formato da prova), perfil oficial | `qa_val_vistos_prova` | +0,0623 | [+0,0362, +0,0902] | ganha |
+| EXP-002 → EXP-004 (formato da prova), perfil oficial | `qa_val_prova` | +0,0499 | [+0,0196, +0,0735] | ganha |
 
 Com 400 perguntas, diferenças de 1 a 2 pontos ficam no limite do que dá para enxergar.
 
@@ -111,6 +113,7 @@ def token_f1(pred: str, gold: str) -> float:
 | Lumi-4B sem treino, prompt "responda curto" (EXP-000) | 0,1377 (ANEEL 0,174 · CEMIG 0,124) | 0,17510 |
 | Lumi-4B + LoRA r=16, 2 épocas (EXP-001) | 0,2408 (ANEEL 0,299 · CEMIG 0,219) | **0,31003** |
 | Lumi-4B + LoRA r=16, 3 épocas (EXP-002, época 3) | 0,2544 (ANEEL 0,318 · CEMIG 0,231); vistos 0,2885 | não enviado |
+| Lumi-4B + LoRA r=16, formato da prova, 4 épocas (EXP-004, época 4), perfil oficial | 0,2954 (ANEEL 0,344 · CEMIG 0,277); vistos 0,3413. O EXP-002 no mesmo perfil: 0,2455 e 0,2791 | CSV pronto (sha `ecbbf232`), não enviado |
 
 ## O que limita o modelo hoje (diagnóstico do EXP-002, 21/12)
 
