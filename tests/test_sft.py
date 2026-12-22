@@ -297,3 +297,11 @@ def test_config_da_prova_treina_com_chunk_menor(tmp_path, modelo_mini):
     resumo = json.loads((out / "train.json").read_text(encoding="utf-8"))
     assert resumo["fim"] == "<|im_end|></s>" and resumo["prompt"] == "oficial"
     assert resumo["carga"]["chunk_size"].startswith("64 em ")
+
+
+def test_eval_steps_epoca_avalia_no_fim_de_cada_epoca():
+    t = {"batch_size": 8, "grad_accum": 1, "save_steps": 150}
+    assert sft.passos_de_avaliacao({**t, "eval_steps": "epoca"}, 12261) == 1533  # o EXP-004
+    assert sft.passos_de_avaliacao({**t, "eval_steps": "epoca", "batch_size": 2, "grad_accum": 4}, 12261) == 1533
+    assert sft.passos_de_avaliacao({**t, "eval_steps": 100}, 12261) == 100
+    assert sft.passos_de_avaliacao(t, 12261) == 150

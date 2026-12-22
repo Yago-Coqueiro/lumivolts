@@ -44,6 +44,8 @@ Cada validação responde a uma pergunta diferente:
 | `qa_val_prova.jsonl` (469) | Nem o fato nem o documento | Quanto ele responde sem nunca ter visto o documento |
 | `val_prova.jsonl` (MVP 6.5) | Pode estar ou não, como na prova | **A nota esperada:** cobertura × memória. É a que decide |
 
+A `val_prova` sai dos documentos da prioridade 1 e é escrita pelo Qwen, enquanto o treino é escrito pelo Gemma ([ADR-0006](decisoes/0006-gerador-de-fatos.md)). São 150 perguntas por fonte, uma por fato, depois da mesma conferência do treino. `python -m src.data.val_prova` grava o arquivo e duas folhas de 20 pares para conferir à mão em `docs/val_prova/`. Depois de conferida, ela fica congelada pelo sha256, e `src.data.montar` tira do treino toda pergunta quase igual a uma dela.
+
 ### A diferença é real ou sorte?
 
 `src/eval/comparar.py` (sem GPU) compara modelos pergunta a pergunta e refaz a média 10 mil vezes, sorteando os documentos com reposição (bootstrap pareado). Se o intervalo de 95% inteiro fica acima de zero, o modelo novo **ganha**; se contém zero, é **empate**, e a diferença pode ser só o sorteio das perguntas.

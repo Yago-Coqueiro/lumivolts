@@ -33,7 +33,20 @@ O Lumi tem dois sinais de fim: o tokenizer diz que é `<|im_end|>` (id 11), a co
 - A Mamba processa o texto em blocos de `chunk_size` posições e completa o último bloco com vazio. Nossos exemplos têm ~100 tokens: com blocos de 256, mais da metade da conta é vazio.
 - Bloco menor é a **mesma conta** em outra divisão. Conferido em 415 posições: o token escolhido é o mesmo em 99,3%, e o gradiente difere 2,7%, que é o arredondamento do bf16. `train.chunk_size: 64` só muda o treino; o modelo publicado mantém o valor original.
 - Medir de novo: `scripts/train/velocidade.py`, que confere a equivalência antes de medir.
-- Lote 8 sem gradient checkpointing não cabe nos 26 GB.
+- Com os dados no formato da prova (mediana de 66 tokens), lote 8 sem gradient checkpointing usa 21,6 GB no PyTorch puro.
+
+### Kernels da Mamba (desde o passo 1.650 do EXP-004, [ADR-0007](decisoes/0007-kernels-da-mamba.md))
+
+| Configuração (`chunk_size` 64, mediana de 66 tokens) | s por passo de 8 | Exemplos/s | VRAM |
+| --- | --- | --- | --- |
+| PyTorch puro, lote 2×4, checkpointing | 2,16 (no EXP-004) | 3,7 | 8,3 GB |
+| PyTorch puro, lote 8×1, checkpointing | 1,65 | 4,85 | 8,8 GB |
+| Kernels, lote 8×1, checkpointing | 1,44 | 5,54 | 8,8 GB |
+| **Kernels, lote 8×1, sem checkpointing, agrupado por tamanho** | **0,70 (no EXP-004)** | **11,5** | ~11 GB |
+
+- Os kernels (`mamba-ssm` e `causal-conv1d`) vêm prontos do conda-forge para ARM e para o nosso PyTorch, no ambiente `lumi-k` (`scripts/vm/ambientes.sh`; `AMBIENTE=kernels` nos scripts da VM). Contra o PyTorch puro, o token escolhido é o mesmo em 99,4% a 99,7% das posições e o gradiente difere 4%.
+- **Uma pergunta por linha.** Emendar duas perguntas na mesma linha daria mais 43%, mas a NemotronH do transformers 5.27 não isola os exemplos emendados: a perda de uma pergunta cai de 2,97 (sozinha) para 2,66 (depois de outra), e o token escolhido muda em 26% das posições. O modelo usaria a pergunta anterior como exemplo, coisa que a prova não dá. `train.linhas` fica em 1.
+- `train.agrupar_por_tamanho: true` junta exemplos de tamanho parecido no mesmo lote, com menos preenchimento.
 
 ## Configuração de partida
 

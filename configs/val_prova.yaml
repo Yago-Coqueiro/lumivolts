@@ -1,0 +1,12 @@
+# val_prova (MVP 6.5 Etapa B, ADR-0006). Sem GPU, depois de gerar e conferir o conjunto val na VM:
+#   CONJUNTO=val GERADOR=qwen bash scripts/qa/fatos_vm.sh      # na VM
+#   python -m src.data.val_prova --config configs/val_prova.yaml [--limit 20]
+seed: 42
+fatos: data/interim/fatos/val/qwen.jsonl       # o Qwen faz a val; o Gemma, o treino
+alvos: data/interim/fatos/val/alvos.jsonl
+por_fonte: 150                                 # ~300 perguntas, meio ANEEL e meio CEMIG
+saida: data/processed/val_prova.jsonl
+conferencia:                                   # folhas para conferir à mão, sem repetir par
+  pessoas: [yago, felipe]
+  por_pessoa: 20
+  pasta: docs/val_prova

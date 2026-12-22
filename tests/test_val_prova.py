@@ -1,0 +1,46 @@
+"""val_prova: sorteio por fonte, formato que a avaliação lê e folhas de conferência sem par repetido."""
+
+import json
+import random
+
+import yaml
+
+from src.data import val_prova as V
+from src.eval.run import ler_val
+
+
+def _fato(i, fonte):
+    return {"id": f"{fonte}:{i}#0~qwen~0", "alvo": f"{fonte}:{i}#0", "doc_id": f"{fonte}:{i}", "fonte": fonte, "tipo": "prazo",
+            "resposta": f"{i} dias", "evidencia": f"em até {i} dias", "perguntas": {"1": f"Qual é o prazo {i}?"}}
+
+
+FATOS = [_fato(i, f) for f in ("aneel", "cemig") for i in range(30)]
+
+
+def test_escolher_equilibra_as_fontes_e_repete_com_a_mesma_seed():
+    a = V.escolher(FATOS, 10, random.Random(42))
+    assert sum(x["fonte"] == "aneel" for x in a) == 10 == sum(x["fonte"] == "cemig" for x in a)
+    assert a == V.escolher(FATOS, 10, random.Random(42))
+    assert len(V.escolher(FATOS, 100, random.Random(0))) == 60  # menos fatos que o pedido: vão todos
+
+
+def test_folhas_nao_repetem_par_e_dividem_as_fontes():
+    f = V.folhas([V.linha(x) for x in FATOS], ["yago", "felipe"], 20, random.Random(42))
+    ids = [x["id"] for pares in f.values() for x in pares]
+    assert len(ids) == 40 == len(set(ids))
+    assert all(sum(x["fonte"] == "aneel" for x in pares) == 10 for pares in f.values())
+
+
+def test_main_grava_no_formato_da_avaliacao_e_a_folha_traz_o_trecho(tmp_path):
+    fatos, alvos = tmp_path / "f.jsonl", tmp_path / "a.jsonl"
+    fatos.write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in FATOS), encoding="utf-8")
+    alvos.write_text("".join(json.dumps({"id": x["alvo"], "nome": "REN ANEEL nº 1/2026", "texto": x["evidencia"]},
+                                        ensure_ascii=False) + "\n" for x in FATOS), encoding="utf-8")
+    cfg = {"seed": 42, "fatos": str(fatos), "alvos": str(alvos), "por_fonte": 5, "saida": str(tmp_path / "val.jsonl"),
+           "conferencia": {"pessoas": ["yago"], "por_pessoa": 4, "pasta": str(tmp_path / "conf")}}
+    (tmp_path / "c.yaml").write_text(yaml.safe_dump(cfg), encoding="utf-8")
+    assert V.main(["--config", str(tmp_path / "c.yaml"), "--limit", "40"]) == 0  # 30 da ANEEL e 10 da CEMIG
+    val = ler_val(tmp_path / "val.jsonl")
+    assert len(val) == 10 and all(x["pergunta"].startswith("Qual é o prazo") for x in val)
+    folha = (tmp_path / "conf" / "conferir_yago.md").read_text(encoding="utf-8")
+    assert folha.count("**Pergunta:**") == 4 and "em até" in folha

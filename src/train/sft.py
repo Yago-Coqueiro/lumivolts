@@ -14,6 +14,7 @@ import argparse
 import csv
 import json
 import logging
+import math
 import os
 import sys
 import time
@@ -129,6 +130,12 @@ def fim_da_resposta(t: dict[str, Any], icfg: dict[str, Any]) -> str:
     <|im_end|>, a config do modelo diz </s>. Quem para no primeiro nunca vê o segundo; quem só conhece </s>
     precisa que o modelo o escreva, senão a resposta se repete até o limite de tokens (visto no EXP-002)."""
     return "".join(t.get("fim") or icfg["stop_tokens"][:1])
+
+
+def passos_de_avaliacao(t: dict[str, Any], n_treino: int) -> int:
+    """`eval_steps: epoca` avalia no fim de cada época, qualquer que seja o tamanho dos dados; um número vale como está."""
+    v = t.get("eval_steps", t["save_steps"])
+    return math.ceil(n_treino / (t["batch_size"] * t["grad_accum"])) if v == "epoca" else int(v)
 
 
 def salvar_por_epoca(transformers: Any, out: Path) -> Any:
@@ -282,7 +289,7 @@ def main(argv: list[str] | None = None) -> int:
         save_steps=t["save_steps"],
         save_total_limit=t["save_total_limit"],
         eval_strategy="steps" if val else "no",
-        eval_steps=t.get("eval_steps", t["save_steps"]),
+        eval_steps=passos_de_avaliacao(t, len(treino)),
         bf16=icfg["dtype"] == "bfloat16",
         use_cpu=device == "cpu",
         report_to="none",
