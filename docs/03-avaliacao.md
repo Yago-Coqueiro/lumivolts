@@ -70,3 +70,5 @@ def token_f1(pred: str, gold: str) -> float:
 | Lumi-4B sem treino, prompt simples | — | não enviado (47,1 tokens/resposta, 8 de 40 cortadas em 64) |
 | Lumi-4B sem treino, prompt "responda curto" (EXP-000) | 0,1377 (ANEEL 0,174 · CEMIG 0,124) | 0,17510 |
 | Lumi-4B + LoRA r=16, 2 épocas (EXP-001) | 0,2408 (ANEEL 0,299 · CEMIG 0,219) | **0,31003** |
+| LoRA r=16, 3 épocas, sem os 423 vistos (EXP-002 época 3) | **0,2544** (ANEEL 0,318 · CEMIG 0,231); `qa_val_vistos` 0,2885 | não enviado |
+| LoRA r=16, 3 épocas, todos os 4.695 pares (EXP-003) | não mede (tudo virou treino) | 0,29110 |

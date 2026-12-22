@@ -54,6 +54,7 @@ Duas avaliações extras, de 300 pares do próprio treino (`exp-002-epoca-3_curt
 - **Cada época melhora as duas validações, e a 3ª é a melhor nas duas.** Não há sinal de decorar: a `qa_val` também sobe (0,211 → 0,241 → 0,254), e o F1 = 0 cai em ambas.
 - **Com 10% menos pares, 3 épocas passam o EXP-001** na `qa_val` (0,2544 contra 0,2408), com ganho nas duas fontes.
 - **Documentos vistos ganham pouco sobre os não vistos** (0,289 contra 0,254). O modelo guarda os fatos fraco: mesmo nas perguntas do treino, o diagnóstico acima dá só ~0,49. A curva ainda sobe da 2ª para a 3ª época, então mais épocas podem render mais.
+- A `qa_val_vistos` mede "visto" por documento: 94 dos 423 pares (22%) não têm outro par do mesmo chunk no treino, então o 0,2885 subestima quanto o modelo guarda dos fatos cobertos pelo treino.
 - CEMIG fica para trás nas duas validações (0,228–0,231 contra 0,318–0,356 da ANEEL).
 
 ## Próximo passo
