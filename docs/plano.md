@@ -5,6 +5,8 @@ Status: `feito` · `agora` · `a fazer` · `bloqueado`. Atualize ao iniciar e ao
 
 **Prazo: 10/01/2027.** Entregar vem antes de melhorar: o MVP 7 publica um modelo cedo, e dali em diante sempre existe uma versão entregável. Nos 3 últimos dias não entra modelo novo.
 
+**Git:** o PR #2 leva o EXP-002; o resto vai numa branch só (`mvp-6-formato-da-prova`, PR #3), com um commit por etapa.
+
 ## Plano maior
 
 | Fase | MVP | Pronto quando | Entrega visual + material | Status |
@@ -113,7 +115,7 @@ O diagnóstico do MVP 6 mostrou o caminho: a nota é cobertura × memória. As p
 
 | MVP | Etapa | Pronto quando | Status |
 | --- | --- | --- | --- |
-| 7 | A. Somar o LoRA | `src/model/fundir.py`: modelo completo em BF16, mesma resposta que o adaptador em 50 perguntas, manifesto 42/42 | agora: código e testes prontos na branch `mvp-7-modelo-publicado`; falta rodar com o modelo real |
+| 7 | A. Somar o LoRA | `src/model/fundir.py`: modelo completo em BF16, mesma resposta que o adaptador em 50 perguntas, manifesto 42/42 | agora: código e testes prontos; falta rodar com o modelo real |
 | 7 | B. Publicar | Conta e token do Hugging Face definidos pelo time; model card; dados versionados | a fazer |
 | 7 | C. Testar de fora | Baixar em ambiente limpo só com o model card; teste oficial de compatibilidade | a fazer |
 | 7.5 | A. Prioridades 2 e 3 | Fatos de despachos, especificações, votos e anexos | a fazer |

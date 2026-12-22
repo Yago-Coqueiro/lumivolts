@@ -1,0 +1,19 @@
+# Publicação do modelo completo (MVP 7):
+#   python -m src.model.publicar --config configs/publicar/modelo.yaml --pasta outputs/fundido --dry-run
+repo: a-definir/lumivolts-4b          # conta e nome: decisão do time
+nome: LumiVolts 4B
+codigo: Yago-Coqueiro/lumivolts
+cartao: configs/publicar/cartao_modelo.md
+dados: a definir                      # uma linha: quantos fatos, quantas perguntas e o link da versão
+professores:                          # o regulamento pede que os modelos professores sejam declarados na entrega
+  - {nome: Qwen3-8B, repo: Qwen/Qwen3-8B, revisao: b968826d9c46dd6066d109eabc6255188de91218, licenca: Apache-2.0,
+     papel: "pares de treino dos primeiros experimentos (ADR-0004)"}
+  - {nome: Gemma 4 26B A4B (4 bits), repo: google/gemma-4-26B-A4B-it-qat-q4_0-gguf, revisao: d1c082be9cf3c8a514acf63b8761f4b41935842e,
+     licenca: Apache-2.0, papel: "fatos de treino e a conferência deles (ADR-0006)"}
+  - {nome: Qwen3.6 35B A3B (4 bits), repo: unsloth/Qwen3.6-35B-A3B-GGUF, revisao: a483e9e6cbd595906af30beda3187c2663a1118c,
+     licenca: Apache-2.0, papel: "só a validação; nada dele entra no treino (ADR-0006)"}
+resultados:                           # nome na tabela → metrics.json da avaliação oficial
+  - {nome: Lumi-4B sem treino, metrics: outputs/eval/base_eval_oficial/metrics.json}
+  - {nome: Este modelo, metrics: outputs/eval/final_eval_oficial/metrics.json}
+obrigatorios: [README.md, config.json, generation_config.json, model.safetensors, tokenizer.json, tokenizer_config.json,
+               chat_template.jinja, configuration_nemotron_h.py, modeling_nemotron_h.py, manifesto_arquitetura.json]
