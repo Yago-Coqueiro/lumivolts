@@ -23,13 +23,15 @@ geradores:                                    # Apache-2.0, 4 bits; os pesos já
 servidor:
   binario: ~/envs/mamba/envs/llama/bin/llama-server
   porta: 8099
-  paralelo: 8                                 # conversas ao mesmo tempo; com 16, o Gemma passa de 8,6 GB de RAM e o vigia mata (21/12)
+  paralelo: 8                                 # conversas ao mesmo tempo; com 16 (e os checkpoints ligados), o Gemma passou de 8,6 GB de RAM e o vigia matou (21/12)
   contexto: 7168                              # tokens por conversa: até ~4.000 de entrada + a saída
   espera_s: 600
   resposta_s: 900
   amostragem: {temperature: 0.2, top_p: 0.95}
   # dio: lê os pesos direto do disco, sem mmap nem cache de arquivo; -cram 0: sem o cache de prompts, que usa até 8 GB (a VM tem 9,3)
-  args: [-ngl, 999, --load-mode, dio, -cram, 0, --jinja, --reasoning, "off", --no-webui]
+  # -ctxcp 0: sem checkpoints de contexto, cópias de ~0,2 GB do estado da janela deslizante que se acumulam na RAM. Com eles, a P1
+  # da ANEEL chegou a 8,05 GB e o vigia matou; sem eles, 1,6 GB e ~8% mais lento (21/12)
+  args: [-ngl, 999, --load-mode, dio, -cram, 0, -ctxcp, 0, --jinja, --reasoning, "off", --no-webui]
 max_tokens: 2600
 
 alvos:
