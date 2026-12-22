@@ -38,9 +38,17 @@ def escolher(fatos: list[dict[str, Any]], por_fonte: int, rng: random.Random) ->
     return sorted(escolhidos, key=lambda x: x["id"])
 
 
+def primeira_pergunta(texto: str) -> str:
+    """Com `redacoes: 1`, o Qwen escreveu as três redações numa string só ("P1? P2? P3?"): fica a primeira.
+
+    A prova faz uma pergunta por vez, e o filtro de gêmeas do `montar` compara pergunta com pergunta."""
+    corte = texto.find("?")
+    return texto[: corte + 1] if 0 <= corte < len(texto.rstrip()) - 1 else texto
+
+
 def linha(fato: dict[str, Any]) -> dict[str, Any]:
     """Uma pergunta por fato (a primeira que sobrou da conferência), no formato das outras validações."""
-    pergunta = next(iter(fato["perguntas"].values()))
+    pergunta = primeira_pergunta(next(iter(fato["perguntas"].values())))
     return {"id": fato["id"], "pergunta": pergunta, "resposta": fato["resposta"], "doc_id": fato["doc_id"],
             "chunk_id": fato["alvo"], "fonte": fato["fonte"], "fato": fato["id"], "tipo": fato["tipo"],
             "evidencia": fato["evidencia"]}

@@ -61,3 +61,13 @@ def test_excluir_tira_do_arquivo_sem_mudar_o_sorteio_nem_reescrever_a_folha(tmp_
     assert V.main(["--config", str(tmp_path / "c.yaml")]) == 0
     assert [x["id"] for x in ler_val(tmp_path / "val.jsonl")] == antes[1:]
     assert "- [x] certo" in folha.read_text(encoding="utf-8")  # as marcas de quem conferiu ficam
+
+
+def test_fica_so_a_primeira_pergunta_quando_as_redacoes_vem_emendadas():
+    # Com redacoes: 1, o Qwen pôs as três redações numa string só (155 de 159 fatos em 21/12).
+    assert V.primeira_pergunta("Quando entra em vigor a REN nº 1/2026? A REN nº 1/2026 vale desde quando?") == (
+        "Quando entra em vigor a REN nº 1/2026?"
+    )
+    assert V.primeira_pergunta("Qual é o prazo da REN nº 1/2026?") == "Qual é o prazo da REN nº 1/2026?"
+    assert V.primeira_pergunta("Qual é o prazo da REN nº 1/2026? ") == "Qual é o prazo da REN nº 1/2026? "
+    assert V.primeira_pergunta("Sem interrogação") == "Sem interrogação"

@@ -4,9 +4,14 @@
 seed: 42
 fatos: data/interim/fatos/val/qwen.jsonl       # o Qwen faz a val; o Gemma, o treino
 alvos: data/interim/fatos/val/alvos.jsonl
-por_fonte: 150                                 # ~300 perguntas, meio ANEEL e meio CEMIG
+por_fonte: 150                                 # até 150 por fonte; em 21/12 o Qwen aprovou 99 da ANEEL e 60 da CEMIG
 saida: data/processed/val_prova.jsonl
 excluir:                                       # ids que a conferência à mão reprovou (saem do arquivo)
+  - "aneel:532850#3~qwen~0"                    # redações emendadas por vírgula, sem "?" entre elas
+  - "aneel:532850#3~qwen~1"                    # emendada e trivial: "qual anexo vem depois do Anexo I"
+  - "aneel:533711#geral~qwen~1"                # repete outro fato do mesmo documento (a Portaria nº 21 revogada)
+  - "aneel:533955#geral~qwen~1"                # repete outro fato do mesmo documento (as RA nº 9.116 e 9.117 revogadas)
+  - "cemig:ND 3.1#42~qwen~0"                   # ambígua: "os valores da tabela", sem dizer qual tabela
 conferencia:                                   # folhas para conferir à mão, sem repetir par
   pessoas: [yago, felipe]
   por_pessoa: 20

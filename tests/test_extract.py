@@ -515,3 +515,10 @@ def test_corrida_de_tracos_do_ocr_vira_uma():
         "SÍMBOLO | " + "— " * 500 + "Primário | 13,8 - 2,5 kV", " | ", 10
     )
     assert saida == "SÍMBOLO | ——— Primário | 13,8 - 2,5 kV"
+
+
+def test_gravar_jsonl_usa_lf_em_todo_computador(tmp_path):
+    # No Windows, write_text sem newline troca \n por \r\n e o sha do arquivo deixa de ser o da VM.
+    saida = tmp_path / "x.jsonl"
+    ex.gravar_jsonl(saida, [{"a": "é"}, {"b": 2}])
+    assert saida.read_bytes() == '{"a": "é"}\n{"b": 2}\n'.encode()

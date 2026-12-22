@@ -700,7 +700,8 @@ def _extrair_um(
 def gravar_atomico(caminho: Path, conteudo: str) -> None:
     caminho.parent.mkdir(parents=True, exist_ok=True)
     tmp = caminho.with_suffix(caminho.suffix + ".tmp")
-    tmp.write_text(conteudo, encoding="utf-8")
+    # LF também no Windows: o sha do arquivo é o mesmo gerado na VM
+    tmp.write_text(conteudo, encoding="utf-8", newline="\n")
     tmp.replace(caminho)
 
 

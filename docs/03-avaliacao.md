@@ -44,7 +44,14 @@ Cada validação responde a uma pergunta diferente:
 | `qa_val_prova.jsonl` (469) | Nem o fato nem o documento | Quanto ele responde sem nunca ter visto o documento |
 | `val_prova.jsonl` (MVP 6.5) | Pode estar ou não, como na prova | **A nota esperada:** cobertura × memória. É a que decide |
 
-A `val_prova` sai dos documentos da prioridade 1 e é escrita pelo Qwen, enquanto o treino é escrito pelo Gemma ([ADR-0006](decisoes/0006-gerador-de-fatos.md)). São 150 perguntas por fonte, uma por fato, depois da mesma conferência do treino. `python -m src.data.val_prova` grava o arquivo e duas folhas de 20 pares para conferir à mão em `docs/val_prova/`. Depois de conferida, ela fica congelada pelo sha256, e `src.data.montar` tira do treino toda pergunta do mesmo documento quase igual a uma dela.
+A `val_prova` sai dos documentos da prioridade 1 e é escrita pelo Qwen, enquanto o treino é escrito pelo Gemma ([ADR-0006](decisoes/0006-gerador-de-fatos.md)). O sorteio pede até 150 perguntas por fonte, uma por fato, depois da mesma conferência do treino. Em 21/12, o Qwen aprovou 159 fatos: 99 da ANEEL e 60 da CEMIG. Com `redacoes: 1`, ele escreveu as três redações numa string só, e `src.data.val_prova` fica com a primeira. Na conferência à mão saíram 5 perguntas, listadas em `excluir` na config:
+- 2 emendadas sem "?";
+- 2 que repetiam um fato do mesmo documento;
+- 1 ambígua.
+
+Ficaram **154 perguntas (95 da ANEEL e 59 da CEMIG), sha256 `8c44d6154a842982eb8a0f66373bf2463aa42d24ffda4b606af7c240a023a63b`**, o mesmo no Windows e na VM.
+
+`python -m src.data.val_prova` grava o arquivo e duas folhas de 20 pares para o time conferir em `docs/val_prova/`. `src.data.montar` tira do treino toda pergunta do mesmo documento quase igual a uma dela.
 
 ### A diferença é real ou sorte?
 
