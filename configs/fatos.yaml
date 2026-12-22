@@ -23,7 +23,7 @@ geradores:                                    # Apache-2.0, 4 bits; os pesos já
 servidor:
   binario: ~/envs/mamba/envs/llama/bin/llama-server
   porta: 8099
-  paralelo: 8                                 # conversas ao mesmo tempo
+  paralelo: 8                                 # conversas ao mesmo tempo; com 16, o Gemma passa de 8,6 GB de RAM e o vigia mata (21/12)
   contexto: 7168                              # tokens por conversa: até ~4.000 de entrada + a saída
   espera_s: 600
   resposta_s: 900

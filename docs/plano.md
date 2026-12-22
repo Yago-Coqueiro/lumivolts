@@ -103,10 +103,10 @@ O diagnóstico do MVP 6 mostrou o caminho: a nota é cobertura × memória. As p
 | Etapa | Quem | Pronto quando | Status |
 | --- | --- | --- | --- |
 | A. Gerador (portão) | Yago (VM) | `src/data/fatos.py`: fato com evidência, resposta curta e 3 perguntas, citando o documento como a prova cita. Gemma-4-26B-A4B e Qwen3.6-35B-A3B nos mesmos 56 alvos; **≥ 85% corretos** em 100 pares conferidos contra o texto; ADR-0006 | feito (21/12): os dois acertaram 50 de 50 na conferência à mão; o Gemma gera o treino (respostas mais curtas, perguntas mais variadas) e o Qwen a `val_prova` ([ADR-0006](decisoes/0006-gerador-de-fatos.md)); corrigido o nome duplicado em 48 perguntas |
-| B. `val_prova` | Yago + **time confere 20 pares cada** | ~300 perguntas feitas pelo segundo colocado do piloto, meio ANEEL e meio CEMIG, conferidas; arquivo congelado com sha; nenhuma no treino | agora: na fila da GPU, com o Qwen (220 alvos) |
-| C. Prioridade 1 | Yago (VM, até 11 h) | Fatos dos 185 documentos da prioridade 1; cobertura publicada em `02-dados.md` | agora: na fila da GPU, com o Gemma (`p1-aneel` 536 alvos e `p1-cemig` 2.973, limite de 11 h somadas) |
+| B. `val_prova` | Yago + **time confere 20 pares cada** | ~300 perguntas feitas pelo segundo colocado do piloto, meio ANEEL e meio CEMIG, conferidas; arquivo congelado com sha; nenhuma no treino | agora: o Qwen gera os fatos dos 220 alvos na VM (desde 22:20 de 21/12); `val-prova` e as réguas do EXP-004 e do EXP-002 rodam logo depois, sozinhas. `excluir` na config tira o que a conferência reprovar |
+| C. Prioridade 1 | Yago (VM, até 14 h) | Fatos dos 185 documentos da prioridade 1; cobertura publicada em `02-dados.md` | agora: na fila da GPU, com o Gemma (`p1-aneel` 536 alvos e `p1-cemig` 2.973). Medido em 21/12: 7 s por trecho para gerar e outro tanto para conferir, ~13 h no total. Limite aprovado pelo Yago em 21/12: até 14 h, com a CEMIG rodando até 12 h para terminar inteira. 16 conversas ao mesmo tempo estouram a RAM |
 | C.2 Textos de leitura | Yago (sem GPU) | `src/data/leitura.py`: os documentos da prioridade 1 em passagens curtas com o nome do documento, prontos para o EXP-006 | feito (21/12): 12.180 passagens de 185 documentos; o `sft.py` treina com textos e perguntas juntos |
-| D. EXP-005 | Yago (VM, até 5 h) | EXP-004 + prioridade 1, comparado na `val_prova` | a fazer |
+| D. EXP-005 | Yago (VM, até 5 h) | EXP-004 + prioridade 1, comparado na `val_prova` | a fazer: na fila da VM, começa sozinho quando a prioridade 1 terminar (`montar-exp005`, `exp-005` com 4 épocas e as avaliações). Filtro de contaminação só tira a gêmea do mesmo documento |
 | E. Fechar | Yago + **time faz o merge** | `EXP-005`, docs, PR | a fazer |
 
 ## Plano menor: MVP 7, 7.5 e 8

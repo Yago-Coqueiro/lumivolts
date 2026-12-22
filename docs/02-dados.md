@@ -6,7 +6,7 @@
 | --- | --- | --- | --- | --- |
 | Documentos ANEEL | Kaggle, aba Data da competição (zip baixado em 16/12, sha256 `a743aa61…`) | JSON + anexos PDF/DOCX | "Subject to Competition Rules" (página do Kaggle) | Treino |
 | Documentos CEMIG | idem | PDF + extração `.md` | idem | Treino |
-| `test.csv` | Organização | CSV | Regras da competição | Só inferência. Nunca rotular. |
+| `test.csv` | Organização | CSV | Regras da competição | Inferência para o Kaggle; tirar do treino pergunta quase igual a uma dele; ver a forma das perguntas e os tipos de documento. Nunca rotular, responder à mão nem treinar com ele |
 | Gerador de pares: Qwen3-8B (piloto, ADR-0004) | https://huggingface.co/Qwen/Qwen3-8B | pesos | Apache-2.0 | Só gera pares de treino a partir dos nossos chunks; nunca responde o `test.csv` |
 | Gerador de pares: Lumi-4B (piloto, ADR-0004) | https://huggingface.co/ceia-br/lumi-4b | pesos | a do modelo base | idem |
 | Gerador de fatos: Gemma 4 26B A4B, 4 bits do Google (MVP 6.5) | https://huggingface.co/google/gemma-4-26B-A4B-it-qat-q4_0-gguf (revisão `d1c082be`) | pesos GGUF | [Apache-2.0](https://ai.google.dev/gemma/docs/gemma_4_license) | Só gera dados a partir dos nossos chunks; nunca responde o `test.csv` |
