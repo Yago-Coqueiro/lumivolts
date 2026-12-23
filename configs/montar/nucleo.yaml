@@ -1,0 +1,26 @@
+# Treino do experimento do núcleo (ADR-0008): o EXP-005 mais a segunda passada no núcleo da prova e os títulos de tabela.
+# Só rodar depois que o EXP-005 terminar, para o núcleo ser a única diferença entre os dois. Sem GPU:
+#   python -m src.data.montar --config configs/montar/nucleo.yaml [--limit 5]
+seed: 42
+catalogo: data/interim/catalogo.jsonl
+fatos:                                # copias = perguntas por fato em cada época
+  - {arquivo: data/interim/fatos/p1-aneel/gemma.jsonl, copias: 3}
+  - {arquivo: data/interim/fatos/p1-cemig/gemma.jsonl, copias: 3}
+  - {arquivo: data/interim/fatos/nucleo/gemma.jsonl, copias: 3}
+  - {arquivo: data/interim/fatos/antigos/gemma_filtrado.jsonl, copias: 3}
+construcao:
+  config: configs/variar.yaml
+  copias: 3
+  sem_docs_de: data/processed/qa_val.jsonl
+  tabelas: [Resolução Homologatória]  # "de que trata a Tabela 7 da REH ...": a prova cita a tabela pelo número
+peso_nome_principal: 0.6
+contaminacao:
+  limite: 0.8
+  so_mesmo_documento: true
+  referencias:                        # só a pergunta é comparada; nenhuma resposta da prova existe aqui
+    - data/raw/test.csv
+    - data/processed/val_prova_v2.jsonl
+    - data/processed/qa_val_prova.jsonl
+    - data/processed/qa_val_vistos_prova.jsonl
+memoria: {por_fonte: 150, saida: data/processed/memoria_nucleo.jsonl}
+saida: data/processed/qa_train_nucleo.jsonl

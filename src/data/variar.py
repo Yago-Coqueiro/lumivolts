@@ -79,12 +79,14 @@ def fatos_do_gerador(pares: Iterable[dict[str, Any]], titulos: dict[str, str], c
     return fatos
 
 
+TABELA = re.compile(r"^tabela\s+(\d+)\s*[-–:]\s*(.+?)\s*(?:\([^()]*\))?\.?\s*$", re.IGNORECASE | re.MULTILINE)  # sem o "(EDP SP)" do fim
 PERIODO = re.compile(r"per[íi]odo para envio de contribui[çc](?:[ãa]o|[õo]es) (de \d{2}/\d{2}/\d{4} a \d{2}/\d{2}/\d{4})", re.IGNORECASE)
 
 
 def fatos_por_construcao(docs: Iterable[dict[str, Any]], catalogo: dict[str, dict[str, Any]], cfg: dict[str, Any]) -> list[Fato]:
     """Pares que saem do metadado: assunto, data do ato, publicação, período de contribuição; e o caminho inverso
-    (do assunto para o nome). `q` já com {do_nome}/{o_nome} quando o nome faz parte da frase."""
+    (do assunto para o nome). `q` já com {do_nome}/{o_nome} quando o nome faz parte da frase.
+    `tabelas` na cfg: tipos de ato em que o título de cada tabela também vira par (a prova cita a tabela pelo número)."""
     fatos = []
     for d in docs:
         c = catalogo.get(d["id"])
@@ -101,6 +103,8 @@ def fatos_por_construcao(docs: Iterable[dict[str, Any]], catalogo: dict[str, dic
                           data_extenso(m.get("data_publicacao"))))
             if periodo := PERIODO.search(d["texto"]):
                 itens.append(("periodo", "qual é o período para envio de contribuições {do_nome}", periodo.group(1)))
+            if d["tipo"] in cfg.get("tabelas", ()):
+                itens += [(f"tabela{n}", f"de que trata a Tabela {n} {{do_nome}}", titulo) for n, titulo in TABELA.findall(d["texto"])]
         elif c["assunto"] and re.match(r"N?D-", c["nome"]):
             itens.append(("inverso", f"qual norma de distribuição da Cemig trata de \"{c['assunto']}\"", c["nome"]))
         for nome, q, resposta in itens:

@@ -90,11 +90,13 @@ def separar_memoria(fatos: list[dict[str, Any]], por_fonte: int, rng: random.Ran
 
 def construcao(cfg: dict[str, Any], catalogo: dict[str, dict[str, Any]], copias: int, rng: random.Random) -> list[dict[str, Any]]:
     """Os pares certos por construção (assunto, datas), no mesmo formato dos outros. Com sem_docs_de, ficam de fora os
-    documentos desse arquivo (a qa_val mede documentos que o treino não viu, como no EXP-004)."""
+    documentos desse arquivo (a qa_val mede documentos que o treino não viu, como no EXP-004). `tabelas` é opcional e fica
+    aqui, não no variar.yaml, para não mudar o treino do EXP-005."""
     cv = yaml.safe_load(Path(cfg["config"]).read_text(encoding="utf-8"))
     fora = {x["doc_id"] for x in ler_parcial(Path(cfg["sem_docs_de"]))} if cfg.get("sem_docs_de") else set()
     pares = []
-    for f in fatos_por_construcao(ler_parcial(Path(cv["docs"])), catalogo, cv["construcao"]):
+    regras = {**cv["construcao"], "tabelas": cfg.get("tabelas", ())}
+    for f in fatos_por_construcao(ler_parcial(Path(cv["docs"])), catalogo, regras):
         if f["doc_id"] in fora:
             continue
         doc = catalogo[f["doc_id"]]

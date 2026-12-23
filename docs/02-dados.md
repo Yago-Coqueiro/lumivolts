@@ -153,6 +153,8 @@ As 20 perguntas públicas da ANEEL são todas sobre atos da prioridade 1, que t�
 | `p2` | despachos e especificações técnicas | 1.878 | 5.508 |
 | `p3` | votos, notas técnicas e anexos | 2.186 | 4.322 |
 | `val` | sorteio para a `val_prova`, uma pergunta por fato | 220 | 438 |
+| `nucleo` | segunda passada no que a prova pública mais cobra, só com os fatos que faltam ([ADR-0008](decisoes/0008-nucleo-da-prova.md), proposta) | 257 | 1.393 |
+| `val-nucleo` | o mesmo recorte, para a `val_prova` v2 | 174 | 689 |
 | `antigos` | os 3.803 fatos do Qwen3-8B, que passam só pela conferência | 2.190 | — |
 
 - **Alvo** é um trecho de até 2.000 caracteres ou a **visão geral** de um documento (o começo e a lista de seções e tabelas), de onde saem objetivo, escopo e vigência. Os atos prioritários da ANEEL têm 6 vezes menos texto que as normas da CEMIG e a prova pergunta igual dos dois, então cada trecho deles rende mais fatos.
@@ -169,7 +171,7 @@ python -m src.data.fatos amostra --conjunto piloto --gerador gemma --n 50   # pa
 python -m src.data.montar --config configs/montar/exp005.yaml
 ```
 
-## Leitura (EXP-006)
+## Leitura (EXP-007)
 
 `python -m src.data.leitura --config configs/leitura.yaml` corta os documentos da prioridade 1 em passagens de até 500 caracteres, sem tabelas, sumário nem histórico de revisões. Cada uma leva na frente o nome do documento e a seção.
 

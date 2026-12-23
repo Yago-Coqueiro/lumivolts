@@ -9,6 +9,9 @@ que este script mostra vai para docs/03-avaliacao.md, e `src.data.montar` tira d
 
 O que a conferência reprovar vai para `excluir` na config e sai do arquivo; o sorteio e as folhas não mudam com isso, e
 uma folha que já existe não é reescrita (ela pode ter as marcas de quem conferiu).
+
+Com `base` na config (val_prova v2), o arquivo de saída começa com a versão congelada, byte a byte, e as perguntas novas
+entram depois, sem as quase iguais às das `referencias` (a própria base, o test.csv e os treinos que já foram usados).
 """
 
 from __future__ import annotations
@@ -23,7 +26,9 @@ from typing import Any
 
 import yaml
 
+from src.data.contaminacao import tirar_parecidas
 from src.data.extract import gravar_atomico, gravar_jsonl, ler_parcial
+from src.data.montar import perguntas_de
 
 log = logging.getLogger("val_prova")
 FONTES = ("aneel", "cemig")
@@ -52,6 +57,18 @@ def linha(fato: dict[str, Any]) -> dict[str, Any]:
     return {"id": fato["id"], "pergunta": pergunta, "resposta": fato["resposta"], "doc_id": fato["doc_id"],
             "chunk_id": fato["alvo"], "fonte": fato["fonte"], "fato": fato["id"], "tipo": fato["tipo"],
             "evidencia": fato["evidencia"]}
+
+
+def continuar(base: dict[str, Any], novas: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """A versão congelada, conferida pelo sha256, seguida das perguntas novas que não repetem nenhuma referência."""
+    sha = hashlib.sha256(Path(base["arquivo"]).read_bytes()).hexdigest()
+    if sha != base["sha256"]:
+        raise ValueError(f"{base['arquivo']} tem sha256 {sha}, e a versão congelada é {base['sha256']}")
+    for ref in base["referencias"]:
+        perguntas, docs = perguntas_de(Path(ref))
+        novas, n = tirar_parecidas(novas, perguntas, base["limite"], docs)
+        log.info("%d perguntas novas quase iguais às de %s saíram", n, ref)
+    return [*ler_parcial(Path(base["arquivo"])), *novas]
 
 
 def folhas(linhas: list[dict[str, Any]], pessoas: list[str], por_pessoa: int, rng: random.Random
@@ -98,7 +115,8 @@ def main(argv: list[str] | None = None) -> int:
     excluir = set(cfg.get("excluir") or [])
     if fora := excluir - {x["id"] for x in linhas}:
         log.warning("%d ids de excluir não estão no sorteio: %s", len(fora), sorted(fora)[:5])
-    val = [x for x in linhas if x["id"] not in excluir]
+    aceitas = [x for x in linhas if x["id"] not in excluir]
+    val = continuar(cfg["base"], aceitas) if cfg.get("base") else aceitas
     saida = Path(cfg["saida"])
     gravar_jsonl(saida, val)
     sha = hashlib.sha256(saida.read_bytes()).hexdigest()
@@ -112,7 +130,7 @@ def main(argv: list[str] | None = None) -> int:
         gravar_atomico(arquivo, folha_md(pessoa, pares, alvos, sorteio))
     por_fonte = {f: sum(x["fonte"] == f for x in val) for f in FONTES}
     log.info("%d perguntas de %d fatos aprovados (%s; %d excluídas na conferência) em %s · sha256 %s", len(val), len(fatos),
-             por_fonte, len(linhas) - len(val), saida, sha)
+             por_fonte, len(linhas) - len(aceitas), saida, sha)
     return 0
 
 
