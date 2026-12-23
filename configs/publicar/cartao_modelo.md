@@ -62,6 +62,8 @@ O regulamento permite modelos professores no preparo dos dados, desde que declar
 
 Nenhuma mudança de arquitetura: os {blocos} blocos do Lumi estão aqui, com o mesmo tokenizer, vocabulário e template de conversa. {iguais} tensores são idênticos aos originais byte a byte e {ajustados} foram ajustados. Detalhes em `manifesto_arquitetura.json`.
 
+O `modeling_nemotron_h.py` é o do Lumi com duas linhas a mais em `_init_weights`. Sem elas, versões como a 5.3.0, a 5.5.0 e a 5.8.1 do transformers, com `trust_remote_code=True`, sorteiam de novo parte dos pesos da Mamba ao carregar, sem avisar.
+
 ## Resultados
 
 Token F1 médio por pergunta, na inferência oficial. As perguntas de validação não estão no treino.

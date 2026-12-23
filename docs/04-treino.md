@@ -105,3 +105,11 @@ data:
 - `from_pretrained` (bf16 e 4-bit) morre no vigia de memória da VM na carga: usar `src/model/load.py`.
 - Kernels Mamba sem build para aarch64/sm_121 no pip e sem gcc na VM: fallback PyTorch, ~4,4 s por passo de 8 exemplos.
 - O Lumi não para sozinho sem `<|im_end|>` nos ids de parada (o `generation_config` só tem `</s>`).
+
+## Defeito de carga do Lumi
+
+O código que acompanha o Lumi (`modeling_nemotron_h.py`) sorteia de novo pesos que já vieram do arquivo, sem aviso, quando o Transformers 5.3.0, 5.5.0 ou 5.8.1 carrega com `trust_remote_code=True`. Nas 21 camadas Mamba, o `dt_bias` vira aleatório e o `out_proj` fica com 15,4% do valor. O `config.json` do Lumi declara justamente a 5.8.1.
+
+- **Nosso treino não é afetado:** usamos a 5.27.1 com a classe nativa, e `src/model/load.py` confere os pesos por nome.
+- **O modelo publicado seria**, se a organização usar uma dessas versões. Por isso `src/model/fundir.py` põe duas linhas em `_init_weights`: módulo já lido do arquivo não é reinicializado. O manifesto e o model card declaram a mudança.
+- **Testado** com um modelo minúsculo de pesos aleatórios e o código do Lumi: com a guarda, carga certa na 4.57.6, 5.5.0, 5.8.1 e 5.27.1. Falta medir com o Lumi inteiro, na VM (`~/lumi-joel`, ~5 min).
