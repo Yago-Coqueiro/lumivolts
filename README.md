@@ -17,7 +17,12 @@ python -m src.infer.predict --config configs/infer.yaml --input test.csv --out s
 
 ```bash
 python -m src.data.extract --config configs/data.yaml
-python -m src.data.make_qa --config configs/data.yaml
+python -m src.data.chunk   --config configs/data.yaml
+python -m src.data.make_qa --config configs/qa.yaml escala
+python -m src.data.make_qa --config configs/qa.yaml gerar    --gerador qwen3-8b --conjunto escala   # GPU, horas; retoma de onde parou
+python -m src.data.make_qa --config configs/qa.yaml filtrar  --gerador qwen3-8b --conjunto escala
+python -m src.data.make_qa --config configs/qa.yaml conferir --gerador qwen3-8b --conjunto escala   # GPU, horas; retoma de onde parou
+python -m src.data.make_qa --config configs/qa.yaml split    --gerador qwen3-8b --conjunto escala
 python -m src.train.sft    --config configs/train/<config-final>.yaml
 ```
 

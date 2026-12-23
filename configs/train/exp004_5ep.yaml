@@ -1,0 +1,35 @@
+# EXP-004 (MVP 6 Etapa C.2): a config do EXP-002 com 5 épocas, para ver se a curva da qa_val ainda sobe depois da 3ª.
+# Primeiro LoRA bf16 (ADR-0002; docs/04-treino.md). Esqueleto do MVP 5: testado só em CPU com o modelo mini.
+# O prompt de treino é o MESMO da inferência (infer_config + prompt), para o modelo ver na prova o que viu no treino.
+infer_config: configs/infer.yaml     # modelo, revisão, dtype e prompts
+prompt: curto
+seed: 42
+device: cuda
+output_dir: outputs/exp-004          # só o adapter + checkpoints leves do LoRA (nada do modelo base)
+
+lora:
+  r: 16
+  alpha: 32
+  dropout: 0.05
+  # 05_carga.json, 16/12. Sem out_proj (e conv1d): o peft 0.22 recusa LoRA nesses módulos do Mamba
+  # (nemotron_h), visto no teste da VM em 20/12. Com kernels mamba-ssm o LoRA do out_proj já ficaria sem efeito.
+  target_modules: [q_proj, k_proj, v_proj, o_proj, in_proj, up_proj, down_proj]
+
+train:
+  lr: 2.0e-4
+  epochs: 5                          # EXP-004: o EXP-002 ainda subia na 3ª (0,2405 → 0,2544)
+  max_steps: -1                      # > 0 corta antes (teste pequeno)
+  batch_size: 2                      # por passo
+  grad_accum: 4                      # efetivo = 8
+  max_seq_len: 1024                  # exemplo maior é descartado e contado no log
+  warmup_ratio: 0.03
+  scheduler: cosine
+  gradient_checkpointing: true
+  logging_steps: 10
+  save_steps: 50                     # checkpoint para retomar (--resume); o servidor da VM cai no fim do slot
+  save_total_limit: 2
+  salvar_por_epoca: true             # adapter em <output_dir>/epoca-N no fim de cada época
+
+data:
+  train: data/processed/qa_train_menos_vistos.jsonl   # qa_train sem os 423 pares da qa_val_vistos
+  val: data/processed/qa_val.jsonl

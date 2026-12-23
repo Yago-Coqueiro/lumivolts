@@ -1,4 +1,4 @@
-"""Textos de leitura: os documentos em passagens curtas, com o nome do documento na frente (EXP-006).
+"""Textos de leitura: os documentos em passagens curtas, com o nome do documento na frente (EXP-007).
 
   python -m src.data.leitura --config configs/leitura.yaml
   python -m src.data.leitura --config configs/leitura.yaml --limit 3      # mostra 3 passagens, não grava
