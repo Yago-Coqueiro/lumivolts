@@ -1,0 +1,4 @@
+infer_config: configs/infer_diag_carga.yaml
+prompt: oficial
+val: data/processed/memoria_prova.jsonl
+out_dir: outputs/diag-carga

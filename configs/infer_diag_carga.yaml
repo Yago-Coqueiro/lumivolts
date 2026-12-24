@@ -1,0 +1,15 @@
+# Igual a infer_oficial.yaml, com limite de 128 tokens: o modelo com o defeito de carga não para sozinho (docs/04-treino.md).
+model: ceia-br/lumi-4b
+revision: 27b30f40b930fd05cee5e1c1f8790f70fa5b816d   # a mesma da infer.yaml
+device: cuda
+dtype: bfloat16
+seed: 42
+max_new_tokens: 128
+stop_tokens: ["<|im_end|>"]
+test_csv: data/raw/test.csv
+out_dir: submissions
+
+prompts:
+  oficial:
+    system: ""
+    user: "{question}"

@@ -91,6 +91,7 @@ data:
 
 - No EXP-002, o F1 sobe até a 3ª época, a última.
 - No EXP-004, a memória sobe até a 4ª época (0,50 · 0,78 · 0,92 · 0,97). Os vistos param de subir na 2ª, mas não pioram depois. Por isso o EXP-005 também treina 4 épocas.
+- **LoRA r=32 empata com r=16** nos dados do EXP-005, com o mesmo tempo de treino e o dobro de parâmetros. Fica o r=16 ([EXP-008](experimentos/EXP-008-lora-r32.md)).
 - **Não escolher a época pela loss de validação:** no EXP-002 ela tem o mínimo no passo 800 (1,718) e termina em 1,862, enquanto o F1 cresce. Avaliar o adapter de cada época com `src.eval.run`.
 
 ## Regras de uso da GPU
@@ -112,4 +113,6 @@ O código que acompanha o Lumi (`modeling_nemotron_h.py`) sorteia de novo pesos 
 
 - **Nosso treino não é afetado:** usamos a 5.27.1 com a classe nativa, e `src/model/load.py` confere os pesos por nome.
 - **O modelo publicado seria**, se a organização usar uma dessas versões. Por isso `src/model/fundir.py` põe duas linhas em `_init_weights`: módulo já lido do arquivo não é reinicializado. O manifesto e o model card declaram a mudança.
-- **Testado** com um modelo minúsculo de pesos aleatórios e o código do Lumi: com a guarda, carga certa na 4.57.6, 5.5.0, 5.8.1 e 5.27.1. Falta medir com o Lumi inteiro, na VM (`~/lumi-joel`, ~5 min).
+- **Testado** com um modelo minúsculo de pesos aleatórios e o código do Lumi: com a guarda, carga certa na 4.57.6, 5.5.0, 5.8.1 e 5.27.1.
+- **Efeito medido no Lumi inteiro (23/12, 6 min):** aplicando o mesmo estrago depois da carga, o EXP-004 cai de 0,971 para **0,000** em 60 perguntas da `memoria_prova`. Nenhuma resposta para sozinha e 47 saem vazias. Para repetir: `python scripts/eval/diag_carga.py defeito --config configs/eval_diag_carga.yaml --adapter <EXP-004, época 4> --limit 60`.
+- **Falta** carregar o Lumi inteiro já corrigido na 5.8.1, com `trust_remote_code=True`, e conferir que responde igual. Entra na Etapa 7 A.

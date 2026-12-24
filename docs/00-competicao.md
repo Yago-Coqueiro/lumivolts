@@ -15,7 +15,7 @@ Fonte de verdade sobre regras, prazos e links. Base: o **Regulamento da Competi�
 | --- | --- | --- | --- |
 | Felipe | `orlowf` | a preencher | VM, métrica, extração, gerador, EXP-000 a EXP-003 |
 | Yago | `Yago-Coqueiro` | a preencher | Registro do EXP-002, MVP 6 (Etapa D em diante), 6.5, 7 e 8 |
-| a preencher | | | |
+| a preencher | `KauaSandes` | a preencher | Pesquisa do método, EXP-008, cobertura e memória, defeito de carga do Lumi, ADR-0008 |
 
 ## Tarefa
 
@@ -100,3 +100,5 @@ No Kaggle: até 5 submissões por dia; `id,answer`, uma linha por pergunta; ID a
 - Podemos publicar o `modeling_nemotron_h.py` com as duas linhas que corrigem isso?
 - O avaliador envia só a pergunta? Qual token encerra a resposta, `<|im_end|>` ou `</s>`? (treinamos para os dois)
 - Que licença declarar no modelo publicado?
+- Podemos usar os enunciados do `test.csv`, sem as respostas, para escolher quais **documentos** reforçar no treino? O regulamento proíbe itens do golden set privado, e a regra 4.b do Kaggle proíbe usar rotulação humana dos dados de teste. A [ADR-0008](decisoes/0008-nucleo-da-prova.md) depende da resposta.
+- O gabarito é uma resposta curta ou uma frase inteira? (treinamos para resposta curta)

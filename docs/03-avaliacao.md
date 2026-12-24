@@ -75,6 +75,7 @@ Nos resultados que já temos:
 | EXP-002, 2ª → 3ª época | `qa_val_vistos` | +0,0156 | [+0,0028, +0,0302] | ganha |
 | EXP-002 → EXP-004 (formato da prova), perfil oficial | `qa_val_vistos_prova` | +0,0623 | [+0,0362, +0,0902] | ganha |
 | EXP-002 → EXP-004 (formato da prova), perfil oficial | `qa_val_prova` | +0,0499 | [+0,0196, +0,0735] | ganha |
+| EXP-005 → EXP-008 (LoRA r=32), perfil oficial | `val_prova` | +0,0052 | [−0,0279, +0,0384] | empate |
 
 Com 400 perguntas, diferenças de 1 a 2 pontos ficam no limite do que dá para enxergar.
 
@@ -124,11 +125,13 @@ def token_f1(pred: str, gold: str) -> float:
 | --- | --- | --- |
 | Lumi-4B sem treino, prompt simples | — | não enviado (47,1 tokens/resposta, 8 de 40 cortadas em 64) |
 | Lumi-4B sem treino, prompt "responda curto" (EXP-000) | 0,1377 (ANEEL 0,174 · CEMIG 0,124) | 0,17510 |
-| Lumi-4B + LoRA r=16, 2 épocas (EXP-001) | 0,2408 (ANEEL 0,299 · CEMIG 0,219) | **0,31003** |
+| Lumi-4B + LoRA r=16, 2 épocas (EXP-001) | 0,2408 (ANEEL 0,299 · CEMIG 0,219) | 0,31003 |
 | Lumi-4B + LoRA r=16, 3 épocas (EXP-002, época 3) | 0,2544 (ANEEL 0,318 · CEMIG 0,231); vistos 0,2885 | não enviado |
 | Lumi-4B + LoRA r=16, 3 épocas, todos os 4.695 pares (EXP-003) | não mede (tudo virou treino) | 0,29110 |
 | Lumi-4B + LoRA r=16, 5 épocas, formato antigo (EXP-006, época 4) | 0,2947 (ANEEL 0,347 · CEMIG 0,276); vistos 0,3029 | não enviado |
-| Lumi-4B + LoRA r=16, formato da prova, 4 épocas (EXP-004, época 4), perfil oficial | 0,2954 (ANEEL 0,344 · CEMIG 0,277); vistos 0,3413. O EXP-002 no mesmo perfil: 0,2455 e 0,2791 | CSV pronto (sha `ecbbf232`), não enviado |
+| Lumi-4B + LoRA r=16, formato da prova, 4 épocas (EXP-004, época 4), perfil oficial | 0,2954 (ANEEL 0,344 · CEMIG 0,277); vistos 0,3413. O EXP-002 no mesmo perfil: 0,2455 e 0,2791 | 0,23043 |
+| Lumi-4B + LoRA r=16, + prioridade 1, 4 épocas (EXP-005, época 4), perfil oficial | `val_prova` 0,6546 (ANEEL 0,726 · CEMIG 0,540) | **0,35237** |
+| O mesmo com LoRA r=32 (EXP-008, época 4), perfil oficial | `val_prova` 0,6598 (ANEEL 0,729 · CEMIG 0,549), empate | não enviado |
 
 ## O que limita o modelo hoje (diagnóstico do EXP-002, 21/12)
 
@@ -157,4 +160,17 @@ A `memoria_prova` deu 0,966 no EXP-004, mas a prova pergunta com palavras que n�
 
 - **O erro típico é responder o fato de outro documento:** 16 dos 17 erros na `memoria_prova` e 21 dos 27 com outras palavras.
 - **O que muda no plano:** nota ≈ cobertura × memória + (1 − cobertura) × 0,32. Com memória 0,69, nem 100% de cobertura chega ao topo do placar de 22/12 (0,716). Com 0,85, bastam 75%.
-- **Limites:** a amostra é pequena, e quem marcou que as duas perguntas pedem o mesmo fato foi o Claude, só pelo enunciado. Outra pessoa deve conferir. A mesma medida com 151 perguntas do Gemma está montada em `~/lumi-joel` na VM (~3 min), sem rodar.
+- **Limites:** a amostra é pequena, e quem marcou que as duas perguntas pedem o mesmo fato foi o Claude, só pelo enunciado. Outra pessoa deve conferir.
+
+**Com o EXP-005 e o EXP-008 (23/12), a mesma queda, em amostra maior:**
+
+| Pergunta feita ao modelo | n | EXP-005 (r=16) | EXP-008 (r=32) |
+| --- | --- | --- | --- |
+| Igual à do treino (`src/eval/memoria.py`: resposta reproduzida palavra por palavra) | 48.437 | 93,7% (ANEEL 88,1%, CEMIG 95,5%) | não medido |
+| Redação que ficou de fora, quase igual à do treino (`memoria_exp005`) | 296 | 0,861 | 0,879 |
+| Outras palavras, fato que estava no treino (`val_prova`, segundo o `cobertura.py`) | 97 | 0,726 | 0,743 |
+| Outras palavras, fato que não estava no treino (`val_prova`) | 57 | 0,533 | 0,518 |
+
+- **Quase todo fato está guardado; o que falha é chegar a ele com outra pergunta.** Dobrar o LoRA não mudou isso ([EXP-008](experimentos/EXP-008-lora-r32.md)).
+- **Mais redações por fato ajudam a guardar:** na ANEEL, o EXP-005 reproduz 60% das respostas dos fatos com 1 redação no treino, 81% com 2 e 89% com 3.
+- **Documento com muitos fatos confunde mais (indício):** com outras palavras, 0,78 [0,70; 0,87] nos que têm menos de 30 fatos no treino (49 perguntas) e 0,60 [0,48; 0,73] nos que têm 100 ou mais (29 perguntas).
