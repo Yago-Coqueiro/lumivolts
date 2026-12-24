@@ -555,7 +555,7 @@ def extrair(
             yield (
                 None,
                 _falha(
-                    str(p.relative_to(raiz)),
+                    p.relative_to(raiz).as_posix(),
                     f,
                     "desconhecido",
                     f"{type(e).__name__}: {e}",
@@ -604,7 +604,7 @@ def extrair(
 def _tentar(
     fonte: str, p: Path, fmt: str, raiz: Path, pai: dict, pdf_cemig: dict, cfg: dict
 ) -> tuple[dict | None, dict | None]:
-    origem = str(p.relative_to(raiz))
+    origem = p.relative_to(raiz).as_posix()
     try:
         doc = _extrair_um(fonte, p, fmt, origem, pai, pdf_cemig, cfg)
     except Exception as e:  # noqa: BLE001 — um arquivo ruim não derruba o resto
@@ -700,7 +700,8 @@ def _extrair_um(
 def gravar_atomico(caminho: Path, conteudo: str) -> None:
     caminho.parent.mkdir(parents=True, exist_ok=True)
     tmp = caminho.with_suffix(caminho.suffix + ".tmp")
-    tmp.write_text(conteudo, encoding="utf-8")
+    # LF também no Windows: o sha do arquivo é o mesmo gerado na VM
+    tmp.write_text(conteudo, encoding="utf-8", newline="\n")
     tmp.replace(caminho)
 
 

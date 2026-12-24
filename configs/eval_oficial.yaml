@@ -1,0 +1,5 @@
+# Validação no perfil da avaliação oficial (configs/infer_oficial.yaml): é a régua que decide o modelo final.
+infer_config: configs/infer_oficial.yaml
+prompt: oficial
+val: data/processed/qa_val_vistos.jsonl
+out_dir: outputs/eval-oficial

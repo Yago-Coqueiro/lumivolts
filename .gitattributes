@@ -1,0 +1,2 @@
+# LF em todo computador: script de shell salvo com CRLF no Windows quebra na VM.
+* text=auto eol=lf

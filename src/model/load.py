@@ -10,6 +10,7 @@ cabeçalho validado e os menores tensores conferidos byte a byte contra o safe_o
 from __future__ import annotations
 
 import contextlib
+import importlib.util
 import json
 import logging
 import math
@@ -112,7 +113,23 @@ def _ler_trecho(fh: Any, mv: memoryview, ini: int, n: int, nome: str) -> None:
         lidos += r
 
 
-def carregar(snap: Path, device: str = "cuda", dtype: str = "bfloat16") -> tuple[Any, Any, dict[str, Any]]:
+def mudar_chunk(model: Any, chunk_size: int) -> int:
+    """Muda o pedaço em que as camadas Mamba calculam a sequência; devolve quantas camadas mudaram.
+
+    O resultado não depende dele (os pedaços são emendados pelo estado), só o custo: o caminho em PyTorch puro
+    completa cada texto até um múltiplo do pedaço e gasta chunk_size² por pedaço. Com textos curtos, o 256 do
+    Lumi desperdiça quase tudo. A config do modelo fica como está, para o modelo salvo continuar igual ao base.
+    """
+    if chunk_size < 1:
+        raise ValueError(f"chunk_size {chunk_size} inválido")
+    camadas = [m for m in model.modules() if isinstance(getattr(m, "chunk_size", None), int)]
+    for m in camadas:
+        m.chunk_size = chunk_size
+    return len(camadas)
+
+
+def carregar(snap: Path, device: str = "cuda", dtype: str = "bfloat16",
+             chunk_size: int | None = None) -> tuple[Any, Any, dict[str, Any]]:
     """(modelo em eval, tokenizer, info). Falha se algum peso ficar sem valor ou divergir do safe_open."""
     import torch
     import transformers
@@ -164,6 +181,10 @@ def carregar(snap: Path, device: str = "cuda", dtype: str = "bfloat16") -> tuple
         if not torch.equal(ref, destinos[mapa[k]].detach().to("cpu", dtype=ref.dtype)):
             raise RuntimeError(f"peso {k} lido por pread diferente do safe_open")
     tok = transformers.AutoTokenizer.from_pretrained(snap)
-    info = {"casadas": len(mapa), "ignoradas": ignoradas, "sobrando": len(sobrando), "buffer_gb": round(maior / 2**30, 2)}
+    info = {"casadas": len(mapa), "ignoradas": ignoradas, "sobrando": len(sobrando), "buffer_gb": round(maior / 2**30, 2),
+            "torch": torch.__version__, "transformers": transformers.__version__,
+            "kernels_mamba": importlib.util.find_spec("mamba_ssm") is not None}
+    if chunk_size:
+        info["chunk_size"] = f"{chunk_size} em {mudar_chunk(model, chunk_size)} camadas"
     log.info("Lumi carregado por pread: %s", info)
     return model.eval(), tok, info

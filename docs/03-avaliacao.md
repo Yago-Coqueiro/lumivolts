@@ -25,6 +25,55 @@ A validação local roda com `python -m src.eval.run --config configs/eval.yaml 
 - retoma pelo `preds.parcial.jsonl`;
 - leva ~0,8 s por pergunta na VM (uma pergunta por vez, como na avaliação oficial).
 
+### Perfil oficial
+
+O avaliador da organização manda **só a pergunta**, aceita até 2.048 tokens e para no token de fim ([`00-competicao.md`](00-competicao.md#inferência-oficial)). `configs/eval_oficial.yaml` mede assim, e é esse número que decide a partir do EXP-004:
+
+```bash
+CONFIG=configs/eval_oficial.yaml ADAPTER=outputs/<exp>/epoca-N VAL=data/processed/qa_val_vistos_prova.jsonl bash scripts/eval/val_vm.sh
+```
+
+Os arquivos `qa_val_prova.jsonl` e `qa_val_vistos_prova.jsonl` são as duas validações com as perguntas reescritas no formato da prova ([`02-dados.md`](02-dados.md#redações)): mesmos fatos, mesmos gabaritos.
+
+Cada validação responde a uma pergunta diferente:
+
+| Arquivo (`data/processed/`) | O fato estava no treino? | O que mede |
+| --- | --- | --- |
+| `memoria_prova.jsonl` (300) | Sim, com outras redações | **Memória:** o modelo guardou o fato ou só a frase? |
+| `qa_val_vistos_prova.jsonl` (423) | Não, mas o documento sim | Quanto ele responde sobre o que não foi treinado |
+| `qa_val_prova.jsonl` (469) | Nem o fato nem o documento | Quanto ele responde sem nunca ter visto o documento |
+| `val_prova.jsonl` (MVP 6.5) | Pode estar ou não, como na prova | **A nota esperada:** cobertura × memória. É a que decide |
+
+A `val_prova` sai dos documentos da prioridade 1 e é escrita pelo Qwen, enquanto o treino é escrito pelo Gemma ([ADR-0006](decisoes/0006-gerador-de-fatos.md)). O sorteio pede até 150 perguntas por fonte, uma por fato, depois da mesma conferência do treino. Em 21/12, o Qwen aprovou 159 fatos: 99 da ANEEL e 60 da CEMIG. Com `redacoes: 1`, ele escreveu as três redações numa string só, e `src.data.val_prova` fica com a primeira. Na conferência à mão saíram 5 perguntas, listadas em `excluir` na config:
+- 2 emendadas sem "?";
+- 2 que repetiam um fato do mesmo documento;
+- 1 ambígua.
+
+Ficaram **154 perguntas (95 da ANEEL e 59 da CEMIG), sha256 `8c44d6154a842982eb8a0f66373bf2463aa42d24ffda4b606af7c240a023a63b`**, o mesmo no Windows e na VM.
+
+`python -m src.data.val_prova` grava o arquivo e duas folhas de 20 pares para o time conferir em `docs/val_prova/`. `src.data.montar` tira do treino toda pergunta do mesmo documento quase igual a uma dela.
+
+### A diferença é real ou sorte?
+
+`src/eval/comparar.py` (sem GPU) compara modelos pergunta a pergunta e refaz a média 10 mil vezes, sorteando os documentos com reposição (bootstrap pareado). Se o intervalo de 95% inteiro fica acima de zero, o modelo novo **ganha**; se contém zero, é **empate**, e a diferença pode ser só o sorteio das perguntas.
+
+```bash
+python -m src.eval.comparar --val data/processed/qa_val_vistos.jsonl --preds e2=<preds da época 2> e3=<preds da época 3>
+```
+
+Nos resultados que já temos:
+
+| De → para | Validação | Diferença | Intervalo de 95% | Veredito |
+| --- | --- | --- | --- | --- |
+| EXP-001 → EXP-002 (3 épocas) | `qa_val` | +0,0136 | [−0,0052, +0,0387] | empate |
+| EXP-002, 2ª → 3ª época | `qa_val_vistos` | +0,0156 | [+0,0028, +0,0302] | ganha |
+| EXP-002 → EXP-004 (formato da prova), perfil oficial | `qa_val_vistos_prova` | +0,0623 | [+0,0362, +0,0902] | ganha |
+| EXP-002 → EXP-004 (formato da prova), perfil oficial | `qa_val_prova` | +0,0499 | [+0,0196, +0,0735] | ganha |
+
+Com 400 perguntas, diferenças de 1 a 2 pontos ficam no limite do que dá para enxergar.
+
+### A fórmula
+
 ```python
 import re
 import unicodedata
@@ -60,8 +109,8 @@ def token_f1(pred: str, gold: str) -> float:
 1. Mesmas validações locais, versões registradas: `qa_val.jsonl` (documentos não vistos) e, para modelos treinados sem eles, `qa_val_vistos.jsonl` (pares fora do treino de documentos vistos, o mais perto do que o Kaggle pergunta). Na VM: `VAL=data/processed/qa_val_vistos.jsonl ADAPTER=... bash scripts/eval/val_vm.sh`.
 2. Mesmo prompt e mesmos parâmetros de geração, a não ser que seja isso que está sendo testado.
 3. Registrar: Token F1 médio, precisão média, revocação média, tamanho médio da resposta.
-4. Só mandar para o Kaggle o que melhorou na validação local.
-5. Para as 2 submissões finais, priorizar validação local sobre placar público.
+4. Um modelo só avança se `comparar.py` disser **ganha** no perfil oficial. Só esse vai para o Kaggle.
+5. As 40 perguntas públicas não escolhem modelo: com tão poucas, uma resposta a mais muda a nota em 2,5 pontos. E o Kaggle não entra na nota final.
 
 ## Baselines
 
@@ -71,3 +120,19 @@ def token_f1(pred: str, gold: str) -> float:
 | Lumi-4B sem treino, prompt "responda curto" (EXP-000) | 0,1377 (ANEEL 0,174 · CEMIG 0,124) | 0,17510 |
 | Lumi-4B + LoRA r=16, 2 épocas (EXP-001) | 0,2408 (ANEEL 0,299 · CEMIG 0,219) | **0,31003** |
 | Lumi-4B + LoRA r=16, 3 épocas (EXP-002, época 3) | 0,2544 (ANEEL 0,318 · CEMIG 0,231); vistos 0,2885 | não enviado |
+| Lumi-4B + LoRA r=16, formato da prova, 4 épocas (EXP-004, época 4), perfil oficial | 0,2954 (ANEEL 0,344 · CEMIG 0,277); vistos 0,3413. O EXP-002 no mesmo perfil: 0,2455 e 0,2791 | CSV pronto (sha `ecbbf232`), não enviado |
+
+## O que limita o modelo hoje (diagnóstico do EXP-002, 21/12)
+
+Quatro medidas com o mesmo adapter (EXP-002, 3ª época) separam as causas do erro:
+
+| O que perguntei | n | Token F1 | O que isso mostra |
+| --- | --- | --- | --- |
+| Perguntas **do treino**, iguais | 300 | 0,490 | Nem o que ele viu 3 vezes está guardado: falta repetição |
+| As mesmas perguntas, reescritas no formato da prova | 300 | 0,449 | Mudar só a redação custa 0,041 [0,016, 0,065]: ele decorou a frase, não o fato |
+| Fatos que não estavam no treino, dos mesmos documentos | 423 | 0,289 | O que não foi treinado quase não é respondido: falta cobertura |
+| Os mesmos 423, no perfil oficial | 423 | 0,285 | O prompt "responda curto" não faz falta (empate) |
+
+E um risco de zerar a prova: com o avaliador parando **só** em `</s>`, em 20 perguntas o F1 foi 0,087, porque o modelo termina com `<|im_end|>` e segue repetindo a resposta até o limite. A correção está em [`04-treino.md`](04-treino.md#fim-da-resposta).
+
+Daí a ordem do trabalho: mais fatos dos documentos certos, várias redações por fato e mais repetições. O teto da nota é cobertura × memória.

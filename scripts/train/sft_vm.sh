@@ -15,14 +15,14 @@ case "$(basename "$CONFIG")" in
   *_teste.yaml) ;;
   *) [ -z "${LIMIT:-}" ] || { echo "LIMIT só com uma config *_teste.yaml (output_dir próprio): use CONFIG=configs/train/lora_bf16_teste.yaml"; exit 2; } ;;
 esac
-cd "$HOME/nlp-desafio"
+cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 mkdir -p reports/train
 RODADA="$(basename "$CONFIG" .yaml)${LIMIT:+_limit$LIMIT}"
 rm -f "reports/train/.done_sft_$RODADA"
 unset HF_TOKEN HUGGING_FACE_HUB_TOKEN HUGGINGFACE_HUB_TOKEN WANDB_API_KEY
 export HF_HOME=/home/jovyan/.cache/huggingface TMPDIR=/home/jovyan/.tmp PYTHONDONTWRITEBYTECODE=1
 export HF_HUB_OFFLINE=1
-PY="$HOME/venvs/lumi/bin/python"
+source scripts/vm/escolher_python.sh  # AMBIENTE=venv (padrão) ou kernels
 ARGS=(--config "$CONFIG")
 [ -n "${LIMIT:-}" ] && ARGS+=(--limit "$LIMIT")
 [ -n "${RESUME:-}" ] && ARGS+=(--resume)

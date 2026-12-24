@@ -1,0 +1,6 @@
+# Validação com o avaliador que só para em </s> (configs/infer_oficial_s.yaml). Mesma régua da eval_oficial.yaml;
+# serve para provar que o modelo para sozinho nos dois casos, sem mudar o generation_config do Lumi.
+infer_config: configs/infer_oficial_s.yaml
+prompt: oficial
+val: data/processed/qa_val_vistos.jsonl
+out_dir: outputs/eval-oficial-s

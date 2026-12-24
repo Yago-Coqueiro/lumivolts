@@ -12,6 +12,41 @@
 - LoRA em bf16 (ADR-0002, aceito; substitui o QLoRA do ADR-0001 na parte do método).
 - SFT com loss **só na resposta** (o prompt é mascarado).
 - Thinking desligado no chat template; parada em `<|im_end|>` (id 11) além de `</s>`.
+- A partir do EXP-004, o treino usa **só a pergunta**, sem prompt de sistema (`prompt: oficial`), porque é o que o avaliador manda.
+
+## Fim da resposta
+
+O Lumi tem dois sinais de fim: o tokenizer diz que é `<|im_end|>` (id 11), a config do modelo diz `</s>` (id 2). O regulamento fala só em "token de fim do texto (EOS)", então não sabemos qual o avaliador usa.
+
+- O EXP-002 foi treinado só com `<|im_end|>`. Num avaliador que para em `</s>`, ele repete a resposta até o limite e o F1 cai de 0,29 para 0,09.
+- Solução, desde o EXP-004: `train.fim: ["<|im_end|>", "</s>"]`. O modelo aprende a escrever os dois em sequência. Quem para no primeiro nunca vê o segundo, e os dois somem quando os tokens especiais são removidos.
+
+## Velocidade
+
+| Configuração (PyTorch puro, sem kernels) | s por passo de 8 | Exemplos/s | VRAM |
+| --- | --- | --- | --- |
+| `chunk_size` 256 (padrão do Lumi), lote 2×4 | 4,79 | 1,67 | 8,3 GB |
+| **`chunk_size` 64, lote 2×4** | **2,89** | **2,77** | 8,2 GB |
+| `chunk_size` 32, lote 2×4 | 2,99 | 2,68 | 8,2 GB |
+| `chunk_size` 32, lote 8×1 | 3,28 | 2,44 | 9,5 GB |
+
+- A Mamba processa o texto em blocos de `chunk_size` posições e completa o último bloco com vazio. Nossos exemplos têm ~100 tokens: com blocos de 256, mais da metade da conta é vazio.
+- Bloco menor é a **mesma conta** em outra divisão. Conferido em 415 posições: o token escolhido é o mesmo em 99,3%, e o gradiente difere 2,7%, que é o arredondamento do bf16. `train.chunk_size: 64` só muda o treino; o modelo publicado mantém o valor original.
+- Medir de novo: `scripts/train/velocidade.py`, que confere a equivalência antes de medir.
+- Com os dados no formato da prova (mediana de 66 tokens), lote 8 sem gradient checkpointing usa 21,6 GB no PyTorch puro.
+
+### Kernels da Mamba (desde o passo 1.650 do EXP-004, [ADR-0007](decisoes/0007-kernels-da-mamba.md))
+
+| Configuração (`chunk_size` 64, mediana de 66 tokens) | s por passo de 8 | Exemplos/s | VRAM |
+| --- | --- | --- | --- |
+| PyTorch puro, lote 2×4, checkpointing | 2,16 (no EXP-004) | 3,7 | 8,3 GB |
+| PyTorch puro, lote 8×1, checkpointing | 1,65 | 4,85 | 8,8 GB |
+| Kernels, lote 8×1, checkpointing | 1,44 | 5,54 | 8,8 GB |
+| **Kernels, lote 8×1, sem checkpointing, agrupado por tamanho** | **0,70 (no EXP-004)** | **11,5** | ~11 GB |
+
+- Os kernels (`mamba-ssm` e `causal-conv1d`) vêm prontos do conda-forge para ARM e para o nosso PyTorch, no ambiente `lumi-k` (`scripts/vm/ambientes.sh`; `AMBIENTE=kernels` nos scripts da VM). Contra o PyTorch puro, o token escolhido é o mesmo em 99,4% a 99,7% das posições e o gradiente difere 4%.
+- **Uma pergunta por linha.** Emendar duas perguntas na mesma linha daria mais 43%, mas a NemotronH do transformers 5.27 não isola os exemplos emendados: a perda de uma pergunta cai de 2,97 (sozinha) para 2,66 (depois de outra), e o token escolhido muda em 26% das posições. O modelo usaria a pergunta anterior como exemplo, coisa que a prova não dá. `train.linhas` fica em 1.
+- `train.agrupar_por_tamanho: true` junta exemplos de tamanho parecido no mesmo lote, com menos preenchimento.
 
 ## Configuração de partida
 
@@ -45,15 +80,17 @@ data:
 
 ## O que os treinos já mostraram
 
-| | EXP-001 | EXP-002 |
-| --- | --- | --- |
-| Pares × épocas | 4.226 × 2 | 3.803 × 3 |
-| Passos (lote efetivo 8) | 1.058 | 1.428 |
-| Tempo na VM | 1 h 45 min | 2 h 20 min |
-| Segundos por passo, fora as avaliações | ~4,5 | 4,4 |
-| Token F1 na `qa_val` | 0,2408 | 0,2544 (3ª época) |
+| | EXP-001 | EXP-002 | EXP-004 |
+| --- | --- | --- | --- |
+| Pares × épocas | 4.226 × 2 | 3.803 × 3 | 12.261 × 4 (4.107 fatos, 3 redações) |
+| Passos (lote efetivo 8) | 1.058 | 1.428 | 6.132 |
+| Tempo na VM | 1 h 45 min | 2 h 20 min | 1 h 51 min |
+| Segundos por passo, fora as avaliações | ~4,5 | 4,4 | 2,16 e, com os kernels, 0,70 |
+| Token F1 na `qa_val` | 0,2408 | 0,2544 (3ª época) | — |
+| Perfil oficial: `qa_val_prova` · vistos | — | 0,2455 · 0,2791 (3ª época) | 0,2954 · 0,3413 (4ª época) |
 
-- O F1 sobe até a 3ª época; o melhor número de épocas ainda não apareceu.
+- No EXP-002, o F1 sobe até a 3ª época, a última.
+- No EXP-004, a memória sobe até a 4ª época (0,50 · 0,78 · 0,92 · 0,97). Os vistos param de subir na 2ª, mas não pioram depois. Por isso o EXP-005 também treina 4 épocas.
 - **Não escolher a época pela loss de validação:** no EXP-002 ela tem o mínimo no passo 800 (1,718) e termina em 1,862, enquanto o F1 cresce. Avaliar o adapter de cada época com `src.eval.run`.
 
 ## Regras de uso da GPU

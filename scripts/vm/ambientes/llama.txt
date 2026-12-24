@@ -1,0 +1,45 @@
+# This file may be used to create an environment using:
+# $ conda create --name <env> --file <this file>
+# platform: linux-aarch64
+@EXPLICIT
+https://conda.anaconda.org/conda-forge/linux-aarch64/libgomp-16.2.0-h8acb6b2_9.conda#90872c696659f7e0d876044a37045012
+https://conda.anaconda.org/conda-forge/linux-aarch64/_openmp_mutex-4.5-20_gnu.conda#468fd3bb9e1f671d36c2cbc677e56f1d
+https://conda.anaconda.org/conda-forge/noarch/arm-variant-1.2.0-sbsa.conda#b7d6244b9c7a660f10336645e73c2cd2
+https://conda.anaconda.org/conda-forge/linux-aarch64/libgcc-16.2.0-h205dda4_9.conda#02c80200043a30986a37a78f946a99aa
+https://conda.anaconda.org/conda-forge/linux-aarch64/c-ares-1.34.9-h29ee22c_0.conda#c61dc9d27115dab06c3310cc29e07df2
+https://conda.anaconda.org/conda-forge/noarch/ca-certificates-2026.11.20-hbd8a1cb_0.conda#05f63e1cbcb57e737619f989a2b8c8b3
+https://conda.anaconda.org/conda-forge/noarch/cuda-version-12.9-h4f385c5_3.conda#b6d5d7f1c171cbd228ea06b556cfa859
+https://conda.anaconda.org/conda-forge/linux-aarch64/cuda-crt-tools-12.9.86-h579c4fd_2.conda#6f66ef2abe496ac82066ea6b9f33ab90
+https://conda.anaconda.org/conda-forge/noarch/cuda-cudart_linux-aarch64-12.9.79-h3ae8b8a_0.conda#cc2459ad427431e089d78d760cf24437
+https://conda.anaconda.org/conda-forge/linux-aarch64/libstdcxx-16.2.0-hef695bb_9.conda#33914c9f1c647c59e3ac39eed9bbe809
+https://conda.anaconda.org/conda-forge/linux-aarch64/cuda-cudart-12.9.79-h3ae8b8a_0.conda#df78e19e5fe656631d1470aa0fcf6ced
+https://conda.anaconda.org/conda-forge/linux-aarch64/cuda-nvvm-tools-12.9.86-h7b14b0b_2.conda#9a35dcda5573a713183f5159ec282364
+https://conda.anaconda.org/conda-forge/linux-aarch64/cuda-nvcc-tools-12.9.86-h614329b_2.conda#ab332ca8da729b13bf7e5b0022c2702c
+https://conda.anaconda.org/conda-forge/linux-aarch64/cuda-nvrtc-12.9.86-h8f3c8d4_1.conda#48187c09673a42f9930764e8170b8787
+https://conda.anaconda.org/conda-forge/linux-aarch64/spirv-tools-2026.5-hde6636f_0.conda#9f76c338aaa57c778c7477c03855d171
+https://conda.anaconda.org/conda-forge/linux-aarch64/glslang-16.7.0-ha162a40_1.conda#a8618a9552b72d97e9d46bbca056f905
+https://conda.anaconda.org/conda-forge/linux-aarch64/icu-79.1-py313h6ffeb17_0.conda#eb33eb38cecf92d76567bc5561e8bd00
+https://conda.anaconda.org/conda-forge/linux-aarch64/keyutils-1.6.3-h29ee22c_2.conda#d881f11a01f0e3be849f11184e8bd9ca
+https://conda.anaconda.org/conda-forge/linux-aarch64/ncurses-6.6-h2b6f883_1.conda#c3b4349171ca987ff33a1de61f7b3f96
+https://conda.anaconda.org/conda-forge/linux-aarch64/libedit-3.1.20260512-pl5321hc48eb74_0.conda#3ffb447961508502fc81e063ca2071cb
+https://conda.anaconda.org/conda-forge/linux-aarch64/openssl-3.6.5-he6ad1d5_0.conda#92aec5ec417d2ce9ae109e6c5ad377ff
+https://conda.anaconda.org/conda-forge/linux-aarch64/krb5-1.22.5-h15aea5c_1.conda#d175ef2ec08ae30cd6523600ec41e887
+https://conda.anaconda.org/conda-forge/linux-aarch64/libcublas-12.9.3.13-hc1d3098_0.conda#08d71e4f5d54dc3dadb416c6b357cd02
+https://conda.anaconda.org/conda-forge/linux-aarch64/libev-4.33-h80f16a2_3.conda#f679b30a53d410d0b5ae0cb8f5b7397e
+https://conda.anaconda.org/conda-forge/linux-aarch64/libzlib-1.3.2-hef77f89_4.conda#079f2d3db08a5173794baf7581df0eb1
+https://conda.anaconda.org/conda-forge/linux-aarch64/libnghttp2-1.71.0-h0d23a54_1.conda#3fb91703acd18bbc83143f609324a720
+https://conda.anaconda.org/conda-forge/linux-aarch64/libpsl-0.23.1-h37fd031_4.conda#35c3d43097fc0b68806c22745ae96e2b
+https://conda.anaconda.org/conda-forge/linux-aarch64/libssh2-1.11.1-h82fc6c2_3.conda#163748b081774f9c57fef17b45c1bd3b
+https://conda.anaconda.org/conda-forge/linux-aarch64/zstd-1.6.0-hb4c5c4e_0.conda#1d932687c4caba0a0759fc119f7cdea9
+https://conda.anaconda.org/conda-forge/linux-aarch64/libcurl-8.24.0-h89b859c_0.conda#116048eb84420a47a09a8460e46ca09a
+https://conda.anaconda.org/conda-forge/linux-aarch64/pthread-stubs-0.4-h5bc82ec_1004.conda#ac6610f5c63c18f5a3df229aa5f7ba37
+https://conda.anaconda.org/conda-forge/linux-aarch64/xorg-libxau-1.0.12-h5bc82ec_2.conda#2f53d3d55e1d8855a89218d7afe19d07
+https://conda.anaconda.org/conda-forge/linux-aarch64/xorg-libxdmcp-1.1.5-h5bc82ec_2.conda#bfd0b70add0a8cff1ee035532b0deaa5
+https://conda.anaconda.org/conda-forge/linux-aarch64/libxcb-1.17.0-h3f04742_3.conda#9de631a6b2a47b2308114a25e741b5fd
+https://conda.anaconda.org/conda-forge/linux-aarch64/xorg-libx11-1.8.14-h3f04742_0.conda#8fe0a5d429b1314d52c65579cf2e971c
+https://conda.anaconda.org/conda-forge/linux-aarch64/xorg-libxext-1.3.7-h5bc82ec_1.conda#32734d534d08a853f22bdef1d43223b7
+https://conda.anaconda.org/conda-forge/linux-aarch64/xorg-libxrender-0.9.13-h5bc82ec_0.conda#e3d2ab9bb788649f839f2fab676b8d14
+https://conda.anaconda.org/conda-forge/linux-aarch64/xorg-libxrandr-1.5.5-h5bc82ec_1.conda#2d0c7631c23e56dbb66f4fe711c6ab63
+https://conda.anaconda.org/conda-forge/linux-aarch64/libvulkan-loader-1.4.370.0-h1a77ef7_0.conda#23cbaa7709044e9db77657f081755aa6
+https://conda.anaconda.org/conda-forge/linux-aarch64/shaderc-2026.5-hf288d1a_0.conda#d65a929d29ae983ddc8fc6ed6f5cf174
+https://conda.anaconda.org/conda-forge/linux-aarch64/llama.cpp-13209-cuda129_h1a62ad5_3.conda#27d8f6483fa09b7c20ce4cfc853771b2

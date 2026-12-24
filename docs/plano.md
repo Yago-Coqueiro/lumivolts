@@ -3,6 +3,10 @@
 Fonte de verdade de onde estamos. Hierarquia: **Fase → MVP → Etapa → Agente/tarefa**.
 Status: `feito` · `agora` · `a fazer` · `bloqueado`. Atualize ao iniciar e ao concluir cada etapa.
 
+**Prazo: 10/01/2027.** Entregar vem antes de melhorar: o MVP 7 publica um modelo cedo, e dali em diante sempre existe uma versão entregável. Nos 3 últimos dias não entra modelo novo.
+
+**Git:** o PR #2 leva o EXP-002; o resto vai numa branch só (`mvp-6-formato-da-prova`, PR #3), com um commit por etapa.
+
 ## Plano maior
 
 | Fase | MVP | Pronto quando | Entrega visual + material | Status |
@@ -13,9 +17,11 @@ Status: `feito` · `agora` · `a fazer` · `bloqueado`. Atualize ao iniciar e ao
 | 1. Começar | MVP 3: extração v0 | 100% dos documentos em `docs.jsonl`, com taxa de falha registrada | Estatísticas por fonte; `02-dados.md` | feito (17/12, OK do Felipe): 900 docs, 1 falha (0,1%), 11,6 M caracteres |
 | 2. Melhorar | MVP 4: pares P&R v1 + validação | Pares de treino e validação separados por documento, com estatísticas | Histograma do tamanho das respostas; `qa_*.jsonl` | feito (20/12, OK do Felipe): 4.226/469 pares; Lumi base 0,1377 na `qa_val` (ANEEL 0,174 · CEMIG 0,124); 51% do corpus fica para depois |
 | 2. Melhorar | MVP 5: primeiro LoRA bf16 (ADR-0002) | Token F1 na validação acima do baseline | Curva de loss + tabela comparativa; `EXP-001` | feito (20/12, OK do Felipe): **0,2408** na `qa_val` e **0,31003** no Kaggle (base 0,17510) |
-| 2. Melhorar | MVP 6: iteração por erros | Ganho registrado sobre o MVP 5 | Tabela de erros por tipo; `EXP-00N` | agora: Etapas A, B e C feitas; EXP-002 (3 épocas) com **0,2544** na `qa_val` e **0,2885** nos documentos vistos |
-| 3. Entregar | MVP 7: modelo publicado | Modelo no HF carrega e roda num ambiente limpo seguindo só o README | Model card; links HF + GitHub | a fazer |
-| 3. Entregar | MVP 8: final | 2 submissões escolhidas pela validação | Tabela final; `submissoes.md` | a fazer |
+| 2. Melhorar | MVP 6: iteração por erros e formato da prova | Ganho registrado sobre o MVP 5, medido no perfil oficial | Tabela de erros por tipo; diagnóstico; `EXP-002` a `EXP-004` | agora: Etapas A, B, C, D.2, E e F feitas. O EXP-004 ganha do EXP-002 no perfil oficial nas três validações (vistos 0,3413, novos 0,2954, memória 0,966); falta o registro do EXP-003 (Felipe) e os merges dos PRs #2 e #3 |
+| 2. Melhorar | MVP 6.5: dados novos | ≥ 85% de pares certos na conferência à mão; validação no estilo da prova; documentos da prioridade 1 cobertos; modelo que **ganha** do anterior | Tabela de cobertura por tipo; `EXP-005` | agora: Etapas B e C (`val_prova` e prioridade 1 na fila da GPU) |
+| 3. Entregar | MVP 7: primeiro modelo publicado | Modelo completo no HF, com o LoRA somado, carrega e roda num ambiente limpo seguindo só o model card | Model card; manifesto de arquitetura; links HF + GitHub | a fazer |
+| 2. Melhorar | MVP 7.5: cobertura completa | Prioridades 2 e 3 cobertas; modelo publicado trocado se o novo ganhar | `EXP-006` em diante | a fazer |
+| 3. Entregar | MVP 8: entrega final | Formulário enviado até 10/01 com os SHAs completos | README, dados versionados, tabela final de experimentos | a fazer |
 
 ## Plano menor: MVP 1.5 (VM validada)
 
@@ -87,6 +93,33 @@ Parte do EXP-001 (0,2408 na `qa_val`, 0,31003 no Kaggle). Réguas: a `qa_val` v1
 | A. Erros por tipo | orquestrador | `src/eval/erros.py` (`--limit`, sem GPU) lê `preds.jsonl` do EXP-000 e do EXP-001 e classifica cada par pelo tipo do gabarito (número/valor, data, sigla ou nome de norma, lista, texto) e pelo erro (vazio, errado, parcial, longo demais); tabela F1 × tipo × fonte em `docs/experimentos/EXP-001`, com 20 exemplos de erro lidos à mão; testes das regras | feito (20/12): tabela no `EXP-001`; formato resolvido (1% longo, 0% vazio), 91% parcial ou errado com fato trocado; a `qa_val` (documentos não vistos) não mede os fatos que o Kaggle pergunta |
 | B. Validação de documentos vistos | orquestrador (sem GPU) | `make_qa split` separa ~10% dos pares de treino (por fonte, seed 42) em `qa_val_vistos.jsonl` e grava `qa_train_menos_vistos.jsonl`; `qa_train` e `qa_val` ficam byte a byte iguais (EXP-001 reproduzível); testes; stats de quantos pares vistos têm irmão do mesmo chunk no treino | feito (20/12): 423 pares (ANEEL 200, CEMIG 223), 3.803 no treino; 415 com o documento e 329 com o chunk no treino; `qa_train`/`qa_val` com o mesmo sha; adapter por época (`salvar_por_epoca`), `VAL=` no `val_vm.sh`, `exp002_3ep.yaml`; 231 testes |
 | C. Quantas épocas guardam os fatos | orquestrador (VM, ~3 h, com OK) | EXP-002: config do EXP-001 com `qa_train_menos_vistos`, 3 épocas, um checkpoint por época; Token F1 de cada época na `qa_val` e na `qa_val_vistos`; escolhe o número de épocas | feito (21/12, 12:16–15:13): 1.428 passos em 2 h 20 min e 6 avaliações. A 3ª época é a melhor nas duas validações: 0,2107 → 0,2405 → **0,2544** na `qa_val` e 0,2274 → 0,2729 → **0,2885** na `qa_val_vistos`. O F1 ainda sobe, então 3 é o mínimo, não o ideal. `EXP-002` registrado com erros por tipo |
-| D. Modelo final → Kaggle | orquestrador (VM, com OK) + **Felipe envia** | Treino com todos os pares (treino + vistos + `qa_val`) no número de épocas de C (3); CSV com predict assinado; o Felipe envia; nota em `submissoes.md`. Sem validação local possível (tudo vira treino): só vai se C mostrar ganho na `qa_val_vistos` sem perder na `qa_val` (mostrou) | agora |
-| E. Fechar | orquestrador + revisor + **Felipe** | `EXP-00N` com tabela comparativa; revisor com 0 bloqueantes; docs, commit, OK do Felipe | a fazer |
+| D. Modelo final → Kaggle | orquestrador (VM, com OK) + **Felipe envia** | Treino com todos os pares (treino + vistos + `qa_val`) no número de épocas de C (3); CSV com predict assinado; o Felipe envia; nota em `submissoes.md`. Sem validação local possível (tudo vira treino): só vai se C mostrar ganho na `qa_val_vistos` sem perder na `qa_val` (mostrou) | agora (21/12): EXP-003 treinando desde 16:17, com os 4.695 pares e o formato antigo |
+| D.2 Medir e treinar como a prova pede | Yago (com o Claude) | Regulamento nos docs; validação no perfil oficial; causas do erro separadas; treino mais rápido com a conta conferida; nome e apelidos dos 900 documentos; perguntas reescritas no formato da prova | feito (21/12): perfil oficial **0,2852** nos vistos (empate com o prompt antigo); repetição infinita se o avaliador só parar em `</s>` (F1 0,087), corrigida no treino com o fim duplo; perguntas do treino valem 0,490 iguais e 0,449 reescritas; treino 1,66× mais rápido (`chunk_size` 64); catálogo de 900 documentos; 12.261 perguntas de 4.107 fatos; `comparar.py` diz se a diferença é sorte |
+| E. EXP-004, os mesmos fatos no formato da prova | Yago (VM) | Mesmos fatos do EXP-002, 3 redações por fato, só a pergunta, fim duplo, 4 épocas; cada época medida no perfil oficial contra o EXP-002 | feito (21/12): 6.132 passos em 1 h 51 min. Contra o EXP-002, ganha nos vistos (0,2791 → **0,3413**), nos novos (0,2455 → **0,2954**) e na memória (0,416 → **0,966**), com intervalo acima de zero; nenhuma resposta cortada no limite. CSV do Kaggle da 4ª época na fila. Registro em [`EXP-004`](experimentos/EXP-004-formato-da-prova.md), no PR da entrega 3 |
+| F. Fechar | Yago + **time faz o merge** | Docs e PR da entrega 2 | feito (21/12): PR #3, empilhado sobre o #2 |
 
+## Plano menor: MVP 6.5 (dados novos), começou em 21/12
+
+O diagnóstico do MVP 6 mostrou o caminho: a nota é cobertura × memória. As perguntas públicas da ANEEL são todas sobre documentos da prioridade 1, que têm 7% dos nossos pares.
+
+| Etapa | Quem | Pronto quando | Status |
+| --- | --- | --- | --- |
+| A. Gerador (portão) | Yago (VM) | `src/data/fatos.py`: fato com evidência, resposta curta e 3 perguntas, citando o documento como a prova cita. Gemma-4-26B-A4B e Qwen3.6-35B-A3B nos mesmos 56 alvos; **≥ 85% corretos** em 100 pares conferidos contra o texto; ADR-0006 | feito (21/12): os dois acertaram 50 de 50 na conferência à mão; o Gemma gera o treino (respostas mais curtas, perguntas mais variadas) e o Qwen a `val_prova` ([ADR-0006](decisoes/0006-gerador-de-fatos.md)); corrigido o nome duplicado em 48 perguntas |
+| B. `val_prova` | Yago + **time confere 20 pares cada** | ~300 perguntas feitas pelo segundo colocado do piloto, meio ANEEL e meio CEMIG, conferidas; arquivo congelado com sha; nenhuma no treino | agora: 154 perguntas conferidas e congeladas (95 da ANEEL e 59 da CEMIG; sha `8c44d615`), em vez de ~300 meio a meio, porque o Qwen aprovou só 159 fatos. As réguas do EXP-004 e do EXP-002 rodam de novo na val corrigida (a primeira versão trazia as três redações emendadas). Falta a conferência do time (`docs/val_prova/`) e decidir se a val cresce |
+| C. Prioridade 1 | Yago (VM, até 14 h) | Fatos dos 185 documentos da prioridade 1; cobertura publicada em `02-dados.md` | agora: na fila da GPU, com o Gemma (`p1-aneel` 536 alvos e `p1-cemig` 2.973). Medido em 21/12: 7 s por trecho para gerar e outro tanto para conferir, ~13 h no total. Limite aprovado pelo Yago em 21/12: até 14 h, com a CEMIG rodando até 12 h para terminar inteira. 16 conversas ao mesmo tempo estouram a RAM |
+| C.2 Textos de leitura | Yago (sem GPU) | `src/data/leitura.py`: os documentos da prioridade 1 em passagens curtas com o nome do documento, prontos para o EXP-006 | feito (21/12): 12.180 passagens de 185 documentos; o `sft.py` treina com textos e perguntas juntos |
+| D. EXP-005 | Yago (VM, até 5 h) | EXP-004 + prioridade 1, comparado na `val_prova` | a fazer: na fila da VM, começa sozinho quando a prioridade 1 terminar (`montar-exp005`, `exp-005` com 4 épocas e as avaliações). Filtro de contaminação só tira a gêmea do mesmo documento |
+| E. Fechar | Yago + **time faz o merge** | `EXP-005`, docs, PR | a fazer |
+
+## Plano menor: MVP 7, 7.5 e 8
+
+| MVP | Etapa | Pronto quando | Status |
+| --- | --- | --- | --- |
+| 7 | A. Somar o LoRA | `src/model/fundir.py`: modelo completo em BF16, mesma resposta que o adaptador em 50 perguntas, manifesto 42/42 | agora: código e testes prontos; falta rodar com o modelo real |
+| 7 | B. Publicar | Conta e token do Hugging Face definidos pelo time; model card; dados versionados | a fazer |
+| 7 | C. Testar de fora | Baixar em ambiente limpo só com o model card; teste oficial de compatibilidade | a fazer |
+| 7.5 | A. Prioridades 2 e 3 | Fatos de despachos, especificações, votos e anexos | a fazer |
+| 7.5 | B. Receita | Um experimento por pergunta: textos de leitura, LoRA maior, número de épocas | a fazer |
+| 7.5 | C. Modelo final | Melhor receita com todos os dados, publicada se ganhar | a fazer |
+| 8 | A. Reproduzir | README com os comandos, testado do zero | a fazer |
+| 8 | B. Entregar | `/checar-entrega` sem pendência; formulário enviado pelo time | a fazer |

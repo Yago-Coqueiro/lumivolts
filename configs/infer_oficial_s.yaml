@@ -1,0 +1,19 @@
+# Perfil oficial com a OUTRA parada possível: o avaliador que só para em </s>, o EOS do generation_config do Lumi.
+# Igual a infer_oficial.yaml em todo o resto. Se o modelo só fechar com <|im_end|>, aqui ele repete a resposta até o
+# limite (o EXP-002 caiu para 0,087); o fim duplo do treino (04-treino.md) existe para passar nos dois.
+model: ceia-br/lumi-4b
+revision: 27b30f40b930fd05cee5e1c1f8790f70fa5b816d   # a mesma da infer.yaml
+device: cuda
+dtype: bfloat16
+seed: 42
+max_new_tokens: 2048
+# O EOS do tokenizer é <|im_end|>; o da config do modelo é </s>. Qual dos dois a organização usa ainda é dúvida
+# (docs/00-competicao.md), então o modelo é medido com um de cada vez (infer_oficial.yaml usa o outro).
+stop_tokens: ["</s>"]
+test_csv: data/raw/test.csv
+out_dir: submissions
+
+prompts:
+  oficial:
+    system: ""
+    user: "{question}"

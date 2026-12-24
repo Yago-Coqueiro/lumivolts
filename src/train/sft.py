@@ -14,6 +14,7 @@ import argparse
 import csv
 import json
 import logging
+import math
 import os
 import sys
 import time
@@ -24,6 +25,7 @@ from src.infer.prompts import escolher, mensagens
 
 log = logging.getLogger("sft")
 IGNORAR = -100  # rótulo que a CrossEntropy do transformers ignora
+FIM_DO_TEXTO = "</s>"  # separa documentos no pré-treino do Lumi (eos_token_id da config do modelo)
 
 
 def montar_exemplo(
@@ -38,13 +40,13 @@ def montar_exemplo(
     }
 
 
-def ler_pares(caminho: Path, limit: int | None) -> list[dict[str, str]]:
-    pares = [
-        json.loads(x)
-        for x in caminho.read_text(encoding="utf-8").splitlines()
-        if x.strip()
-    ]
-    return pares[:limit] if limit else pares
+def ler_pares(caminhos: str | Path | list[str], limit: int | None) -> list[dict[str, str]]:
+    """Um arquivo ou vários (perguntas e textos de leitura no mesmo treino); o limite vale por arquivo."""
+    pares: list[dict[str, str]] = []
+    for caminho in caminhos if isinstance(caminhos, list) else [caminhos]:
+        linhas = Path(caminho).read_text(encoding="utf-8").splitlines()
+        pares += [json.loads(x) for x in linhas if x.strip()][:limit]
+    return pares
 
 
 def tokenizar(
@@ -54,23 +56,28 @@ def tokenizar(
     fim: str,
     max_len: int,
 ) -> tuple[list[dict[str, list[int]]], int]:
-    """Prompt pelo chat template (igual ao gerar da inferência) + resposta + token de fim de turno."""
+    """Prompt pelo chat template (igual ao gerar da inferência) + resposta + token de fim de turno.
+
+    Item com `texto` é leitura (src/data/leitura.py): texto corrido, sem chat, com loss no texto e não no cabeçalho."""
     exemplos, descartados = [], 0
     for p in pares:
-        prompt_ids = tok.apply_chat_template(
-            mensagens(prompt, p["pergunta"]),
-            add_generation_prompt=True,
-            enable_thinking=False,
-            tokenize=True,
-            return_dict=False,
-        )
+        if "texto" in p:
+            prompt_ids = tok(p["cabecalho"], add_special_tokens=False)["input_ids"]
+            resposta = p["texto"].strip() + FIM_DO_TEXTO
+        else:
+            prompt_ids = tok.apply_chat_template(
+                mensagens(prompt, p["pergunta"]),
+                add_generation_prompt=True,
+                enable_thinking=False,
+                tokenize=True,
+                return_dict=False,
+            )
+            resposta = p["resposta"].strip() + fim
         if hasattr(
             prompt_ids, "keys"
         ):  # BatchEncoding (é UserDict, não dict) em algumas versões
             prompt_ids = prompt_ids["input_ids"]
-        resposta_ids = tok(p["resposta"].strip() + fim, add_special_tokens=False)[
-            "input_ids"
-        ]
+        resposta_ids = tok(resposta, add_special_tokens=False)["input_ids"]
         ex = montar_exemplo(list(prompt_ids), list(resposta_ids), max_len)
         if ex is None:
             descartados += 1
@@ -79,10 +86,32 @@ def tokenizar(
     return exemplos, descartados
 
 
-def juntar(lote: list[dict[str, list[int]]], pad_id: int) -> dict[str, Any]:
-    """Padding à direita: pad_id nos ids, 0 na máscara, -100 nos rótulos."""
+def em_linhas(lote: list[dict[str, list[int]]], linhas: int) -> list[dict[str, list[int]]]:
+    """Emenda os exemplos do lote em `linhas` sequências de tamanho parecido: quase nenhum padding.
+
+    Cada exemplo termina em </s>, que no pré-treino do Lumi separa um documento do outro: o modelo já sabe que o
+    que vem depois não depende do que veio antes. Dentro da linha fica a ordem do sorteio."""
+    grupos: list[list[int]] = [[] for _ in range(linhas)]
+    tamanhos = [0] * linhas
+    for i in sorted(range(len(lote)), key=lambda i: -len(lote[i]["input_ids"])):
+        g = tamanhos.index(min(tamanhos))  # o maior que falta vai para a linha mais curta
+        grupos[g].append(i)
+        tamanhos[g] += len(lote[i]["input_ids"])
+    return [
+        {k: [t for i in sorted(g) for t in lote[i][k]] for k in ("input_ids", "labels")}
+        for g in grupos
+        if g
+    ]
+
+
+def juntar(
+    lote: list[dict[str, list[int]]], pad_id: int, linhas: int | None = None
+) -> dict[str, Any]:
+    """Padding à direita: pad_id nos ids, 0 na máscara, -100 nos rótulos. Com `linhas`, emenda os exemplos."""
     import torch
 
+    if linhas:
+        lote = em_linhas(lote, linhas)
     n = max(len(x["input_ids"]) for x in lote)
     ids = [x["input_ids"] + [pad_id] * (n - len(x["input_ids"])) for x in lote]
     lab = [x["labels"] + [IGNORAR] * (n - len(x["labels"])) for x in lote]
@@ -92,6 +121,21 @@ def juntar(lote: list[dict[str, list[int]]], pad_id: int) -> dict[str, Any]:
         "labels": torch.tensor(lab),
         "attention_mask": torch.tensor(mask),
     }
+
+
+def fim_da_resposta(t: dict[str, Any], icfg: dict[str, Any]) -> str:
+    """Token(s) que fecham a resposta no treino: `train.fim` ou, sem ele, o primeiro stop token da inferência.
+
+    Os dois juntos (<|im_end|></s>) servem para qualquer avaliador: o tokenizer do Lumi diz que o EOS é
+    <|im_end|>, a config do modelo diz </s>. Quem para no primeiro nunca vê o segundo; quem só conhece </s>
+    precisa que o modelo o escreva, senão a resposta se repete até o limite de tokens (visto no EXP-002)."""
+    return "".join(t.get("fim") or icfg["stop_tokens"][:1])
+
+
+def passos_de_avaliacao(t: dict[str, Any], n_treino: int) -> int:
+    """`eval_steps: epoca` avalia no fim de cada época, qualquer que seja o tamanho dos dados; um número vale como está."""
+    v = t.get("eval_steps", t["save_steps"])
+    return math.ceil(n_treino / (t["batch_size"] * t["grad_accum"])) if v == "epoca" else int(v)
 
 
 def salvar_por_epoca(transformers: Any, out: Path) -> Any:
@@ -160,14 +204,14 @@ def main(argv: list[str] | None = None) -> int:
                 allow_patterns=["*.json", "*.safetensors", "*.jinja", "tokenizer*"],
             )
         )
-    model, tok, info = carregar(snap, device=device, dtype=icfg["dtype"])
+    model, tok, info = carregar(
+        snap, device=device, dtype=icfg["dtype"], chunk_size=t.get("chunk_size")
+    )
     prompt = escolher(icfg, cfg["prompt"])
-    fim = icfg["stop_tokens"][
-        0
-    ]  # <|im_end|>: o modelo aprende a fechar o turno e parar sozinho
+    fim = fim_da_resposta(t, icfg)
     treino, desc_t = tokenizar(
         tok,
-        ler_pares(Path(cfg["data"]["train"]), a.limit),
+        ler_pares(cfg["data"]["train"], a.limit),
         prompt,
         fim,
         t["max_seq_len"],
@@ -175,7 +219,7 @@ def main(argv: list[str] | None = None) -> int:
     # sem data.val (modelo final, tudo vira treino) não há eval_loss: medir no próprio treino não diz nada
     val, desc_v = (
         tokenizar(
-            tok, ler_pares(Path(cfg["data"]["val"]), a.limit), prompt, fim, t["max_seq_len"]
+            tok, ler_pares(cfg["data"]["val"], a.limit), prompt, fim, t["max_seq_len"]
         )
         if cfg["data"].get("val")
         else ([], 0)
@@ -190,7 +234,7 @@ def main(argv: list[str] | None = None) -> int:
         desc_v,
     )
     # conferência manual no teste da VM: a emenda prompt + resposta tem de ser o que o template faria
-    p0 = ler_pares(Path(cfg["data"]["train"]), 1)[0]
+    p0 = ler_pares(cfg["data"]["train"], 1)[0]
     completo = tok.apply_chat_template(
         mensagens(prompt, p0["pergunta"])
         + [{"role": "assistant", "content": p0["resposta"].strip()}],
@@ -225,7 +269,7 @@ def main(argv: list[str] | None = None) -> int:
     pad_id = (
         tok.pad_token_id
         if tok.pad_token_id is not None
-        else tok.convert_tokens_to_ids(fim)
+        else tok.convert_tokens_to_ids(icfg["stop_tokens"][0])
     )
     args = transformers.TrainingArguments(
         output_dir=str(out),
@@ -245,19 +289,21 @@ def main(argv: list[str] | None = None) -> int:
         save_steps=t["save_steps"],
         save_total_limit=t["save_total_limit"],
         eval_strategy="steps" if val else "no",
-        eval_steps=t["save_steps"],
+        eval_steps=passos_de_avaliacao(t, len(treino)),
         bf16=icfg["dtype"] == "bfloat16",
         use_cpu=device == "cpu",
         report_to="none",
         remove_unused_columns=False,
         dataloader_num_workers=0,
+        # lote com exemplos de tamanho parecido: menos posições gastas com padding
+        train_sampling_strategy="group_by_length" if t.get("agrupar_por_tamanho") else "random",
     )
     trainer = transformers.Trainer(
         model=model,
         args=args,
         train_dataset=treino,
         eval_dataset=val or None,
-        data_collator=lambda lote: juntar(lote, pad_id),
+        data_collator=lambda lote: juntar(lote, pad_id, t.get("linhas")),
     )
     if t.get("salvar_por_epoca"):
         trainer.add_callback(salvar_por_epoca(transformers, out))
@@ -288,6 +334,9 @@ def main(argv: list[str] | None = None) -> int:
         "carga": info,
         "parcial": bool(a.limit),
         "config": a.config,
+        "prompt": cfg["prompt"],
+        "linhas": t.get("linhas"),
+        "fim": fim,
         "revision": icfg["revision"],
     }
     (out / "train.json").write_text(

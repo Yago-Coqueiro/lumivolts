@@ -1,0 +1,14 @@
+# Textos de leitura para o EXP-006: os documentos prioritários em passagens curtas, sem tabelas. Sem GPU:
+#   python -m src.data.leitura --config configs/leitura.yaml [--limit 3]
+seed: 42
+docs: data/interim/docs.jsonl
+catalogo: data/interim/catalogo.jsonl
+prioridades: [1]
+max_chars: 500                        # ~200 tokens: o nome do documento fica perto de tudo o que se diz dele
+min_chars: 100
+min_letras: 0.75                      # letras e espaços; abaixo disso é cálculo, código de material ou lixo de OCR
+pular_se_contem: ["Documento assinado eletronicamente", "A autenticidade deste documento pode ser conferida",
+                  "dos vértices na sequência do caminhamento"]   # a última: legenda de coordenadas, igual em dezenas de atos
+pular_secao: ["controle de revis", "histórico de revis", "revisões", "sumário", "índice"]
+copias: {aneel: 3, cemig: 1}          # leituras por época, cada uma com outro nome; a ANEEL tem 8x menos texto
+saida: data/processed/leitura_p1.jsonl

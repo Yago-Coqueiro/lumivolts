@@ -1,72 +1,93 @@
 # 00. Competição
 
-Fonte de verdade sobre regras, prazos e links. Quando a organização mudar algo, atualize aqui primeiro.
+Fonte de verdade sobre regras, prazos e links. Base: o **Regulamento da Competição de Fine-Tuning** (Grupo de Estudos de NLP da UFG, dezembro de 2026) e a página do Kaggle. Quando a organização mudar algo, atualize aqui primeiro.
 
 ## Links
 
 - Kaggle: https://www.kaggle.com/competitions/competicao-de-fine-tuning-de-nlp
-- Modelo base: https://huggingface.co/ceia-br/lumi-4b
-- Nosso repositório: <preencher>
-- Nosso modelo no Hugging Face: <preencher>
+- Modelo base: https://huggingface.co/ceia-research/lumi-4b (o endereço `ceia-br/lumi-4b` leva ao mesmo repositório). Usamos a revisão `27b30f40b930fd05cee5e1c1f8790f70fa5b816d`.
+- Nosso repositório: https://github.com/Yago-Coqueiro/lumivolts
+- Nosso modelo no Hugging Face: a publicar no MVP 7
 
 ## Equipe
 
-| Pessoa | Kaggle | Papel principal |
-| --- | --- | --- |
-| Felipe | <usuário> | <dados / treino / avaliação e infra> |
-| <nome> | <usuário> | |
-| <nome> | <usuário> | |
+| Pessoa | GitHub | Kaggle | O que fez até aqui |
+| --- | --- | --- | --- |
+| Felipe | `orlowf` | a preencher | VM, métrica, extração, gerador, EXP-000 a EXP-003 |
+| Yago | `Yago-Coqueiro` | a preencher | Registro do EXP-002, MVP 6 (Etapa D em diante), 6.5, 7 e 8 |
+| a preencher | | | |
 
 ## Tarefa
 
-Ajustar o `ceia-br/lumi-4b` (4B parâmetros, base Nemotron 3 Nano 4B, arquitetura híbrida Mamba + atenção) para responder, em português, perguntas sobre documentos do setor elétrico brasileiro.
+Ajustar o Lumi-4B (4B parâmetros, 42 blocos: 21 Mamba-2, 17 MLP e 4 de atenção) para responder, em português e **sem consultar nada**, perguntas sobre documentos do setor elétrico brasileiro.
 
 ## Dados fornecidos
 
 - Documentos brutos da ANEEL e da CEMIG, no formato original.
-- `test.csv` (`id,question`): perguntas de desenvolvimento, sem resposta.
+- `test.csv` (`id,question`): 40 perguntas de desenvolvimento, sem resposta.
 - `sample_submission.csv` (`id,answer`).
 - O gabarito de desenvolvimento fica só no Kaggle. O conjunto oficial de 548 perguntas e respostas é exclusivo da organização.
 
-## Métrica
+## Como a nota é formada
 
-Token F1 médio por pergunta. Detalhes e implementação de referência em `03-avaliacao.md`.
+| Parte | Peso | Como |
+| --- | --- | --- |
+| Avaliação automática | 60% | Token F1 nas perguntas privadas, com o nosso checkpoint rodando no ambiente da organização |
+| Banca técnica | 40% | 5 min de apresentação e 10 min de perguntas. Código e reprodutibilidade 30, dados e validação 25, método 25, resultados e autoria 20. **Quem não apresenta é eliminado** |
 
-## Submissão
+- O Kaggle **fica fora da nota final**: serve só para acompanhar.
+- Desempate: maior Token F1; depois, maior proporção de respostas idênticas a uma referência (Exact Match). O regulamento fala em "respostas de referência", então pode haver mais de uma por pergunta.
+- Detalhes da métrica em [`03-avaliacao.md`](03-avaliacao.md).
 
-- Arquivo `submission.csv` com colunas `id,answer`, uma linha por ID de `test.csv`.
-- IDs ausentes, duplicados ou desconhecidos invalidam a submissão.
-- Até **5 submissões por dia**. Podemos escolher **2** para o ranking privado do Kaggle.
-- Leaderboard: ~80% das perguntas no público, ~20% no privado do Kaggle.
+## Inferência oficial
 
-## Classificação oficial
+O mesmo perfil vale para todas as equipes, e **os parâmetros que a equipe publicar não mudam a avaliação**.
 
-A organização roda os modelos finalistas na infraestrutura dela, com as 548 perguntas privadas, usando o Token F1 médio. Por isso o que conta é **generalizar**, não decorar o leaderboard.
+| Parâmetro | Valor |
+| --- | --- |
+| Entrada | a pergunta no template de chat oficial, `add_generation_prompt=True`, `enable_thinking=False` |
+| Limite | `max_new_tokens=2048`; para no token de fim (EOS) |
+| Decodificação | `do_sample=False`, `num_beams=1`, `repetition_penalty=1.0`, `min_new_tokens=0` |
+| Ambiente | Transformers e PyTorch, BF16, batch 1, semente 42, modo de avaliação |
+| Pontuação | só os tokens gerados, sem os tokens especiais e sem espaços nas pontas; vazia vale 0 |
 
-## Entrega
+Consequências para nós: o modelo precisa responder curto **sem prompt de sistema** e precisa saber parar sozinho. Ver "Fim da resposta" em [`04-treino.md`](04-treino.md).
 
-- Modelo final público no Hugging Face (adaptador LoRA ou checkpoint).
-- Código público no GitHub (pré-processamento, treino e inferência) com instruções de reprodução.
-- Modelo que a organização não conseguir carregar ou rodar pode ser desclassificado.
+## O que pode e o que não pode
 
-## Proibido
+| Pode | Não pode |
+| --- | --- |
+| SFT, LoRA, QLoRA, reforço, preferências, destilação | Partir de outro modelo |
+| Dados da ANEEL e da CEMIG, externos e sintéticos, respeitando os termos de cada fonte | Usar qualquer item do conjunto privado, ou tentar reconstruí-lo |
+| Modelos professores e serviços externos **no treino**, declarados na entrega | Na avaliação: RAG, busca, outro modelo, API, resposta pré-calculada, lógica por pergunta |
+| Mudar blocos, mantendo ≥ 70% (30 de 42) e um de cada família | Mudar tokenizer, vocabulário ou template de chat |
+| | Dataset do Jusbrasil; rotular à mão perguntas do teste; trocar código ou dados em privado com outra equipe |
 
-- Trocar o modelo base.
-- Usar o dataset do Jusbrasil.
-- Usar dados privados da avaliação ou tentar reconstruir o teste oculto.
-- Rotular à mão perguntas do teste (regra geral do Kaggle).
-- Compartilhar código ou dados em privado com outras equipes.
+## O que entregar
+
+Pelo formulário do canal oficial. Vale a última revisão marcada como final antes do prazo.
+
+- [ ] **Formulário**: equipe, integrantes, contato, Kaggle e os links do GitHub e do Hugging Face com o **SHA completo**.
+- [ ] **GitHub público**: preparação dos dados, treino e exportação, com README do método e os comandos.
+- [ ] **Dados de treino e validação**: arquivos ou links versionados no GitHub.
+- [ ] **Hugging Face público**: modelo **completo** em safetensors, com o LoRA já incorporado (só o adaptador não vale), configuração e model card com base, dados e método.
+- [ ] **Manifesto de arquitetura**: SHA da base, sequência de blocos, mudanças e como os pesos originais foram usados.
+- [ ] Passar no **teste público de compatibilidade** do canal oficial.
 
 ## Prazos
 
 | Marco | Data |
 | --- | --- |
-| Início | 2026-12-03 (aprox.) |
-| Encerramento | ~2027-01-11 (a página dizia "25 days to go" em 17/12; conferir no cronograma do Kaggle) |
-| Entrega HF + GitHub | <a confirmar> |
+| Início | dezembro de 2026 |
+| Entrega final | **10/01/2027**, horário de Brasília |
+| Janela de correção | depois do prazo, só ajustes de acesso ou empacotamento, com os mesmos pesos |
+| Banca | a definir pela organização |
 
-## Perguntas em aberto
+No Kaggle: até 5 submissões por dia; `id,answer`, uma linha por pergunta; ID ausente, duplicado ou desconhecido invalida o arquivo.
 
-- Pode usar RAG na inferência ou só o modelo ajustado?
-- Qual GPU e quantas horas cada equipe terá?
-- Basta publicar o adaptador LoRA ou precisa do modelo mesclado?
+## Perguntas para o canal oficial
+
+- Qual é a revisão oficial do Lumi-4B? (usamos a `27b30f40`)
+- Onde está o teste público de compatibilidade?
+- O avaliador envia só a pergunta? Qual token encerra a resposta, `<|im_end|>` ou `</s>`? (treinamos para os dois)
+- Que licença declarar no modelo publicado?
