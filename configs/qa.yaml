@@ -37,6 +37,7 @@ split:                                  # pares conferidos (ida e volta) → tre
   frac_val_vistos: 0.1                  # ~10% dos pares de treino (por fonte) saem do treino; os documentos ficam (MVP 6 B)
   train_menos_vistos: data/processed/qa_train_menos_vistos.jsonl
   val_vistos: data/processed/qa_val_vistos.jsonl
+  tudo: data/processed/qa_tudo.jsonl        # treino + validação, para o modelo final (MVP 6 D)
 perguntas_por_chunk: 3
 
 prompt:

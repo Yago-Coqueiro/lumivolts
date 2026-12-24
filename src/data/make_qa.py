@@ -758,6 +758,9 @@ def main(argv: list[str] | None = None) -> int:
             gravar_jsonl(Path(sp["train_menos_vistos"]), so(resto))
             gravar_jsonl(Path(sp["val_vistos"]), so(vistos))
             st["val_vistos"] = stats_vistos(resto, vistos)
+        if sp.get("tudo"):  # modelo final (MVP 6 D): treino + validação, sem medida local possível
+            gravar_jsonl(Path(sp["tudo"]), so(treino + val))
+            st["tudo"] = len(treino) + len(val)
         gravar_atomico(
             Path(sp["train"]).with_name("qa_split_stats.json"),
             json.dumps(st, ensure_ascii=False, indent=2) + "\n",

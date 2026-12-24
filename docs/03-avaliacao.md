@@ -23,7 +23,7 @@ A validação local roda com `python -m src.eval.run --config configs/eval.yaml 
 - grava `outputs/eval/<adapter ou base>_<prompt>[_<val>]/` com `preds.jsonl` (F1 por pergunta) e `metrics.json`. Um adapter `epoca-N` ou `checkpoint-N` leva o experimento na frente (`exp-002-epoca-1_curto`), e `--val` com outro arquivo acrescenta o nome dele (`_qa_val_vistos`);
 - o `metrics.json` traz Token F1, precisão, revocação, tokens por resposta, vazias, cortadas e o sha256 da `qa_val`;
 - retoma pelo `preds.parcial.jsonl`;
-- foi testada só em CPU com o modelo mini.
+- leva ~0,8 s por pergunta na VM (uma pergunta por vez, como na avaliação oficial).
 
 ```python
 import re
@@ -70,3 +70,4 @@ def token_f1(pred: str, gold: str) -> float:
 | Lumi-4B sem treino, prompt simples | — | não enviado (47,1 tokens/resposta, 8 de 40 cortadas em 64) |
 | Lumi-4B sem treino, prompt "responda curto" (EXP-000) | 0,1377 (ANEEL 0,174 · CEMIG 0,124) | 0,17510 |
 | Lumi-4B + LoRA r=16, 2 épocas (EXP-001) | 0,2408 (ANEEL 0,299 · CEMIG 0,219) | **0,31003** |
+| Lumi-4B + LoRA r=16, 3 épocas (EXP-002, época 3) | 0,2544 (ANEEL 0,318 · CEMIG 0,231); vistos 0,2885 | não enviado |
