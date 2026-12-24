@@ -1,0 +1,45 @@
+# Perguntas novas, com outras palavras, para os fatos que o EXP-005 mais confunde (hipótese 1 do MVP 7.5).
+#   python -m src.data.reescrever --config configs/reescrever.yaml escolher             # sem GPU
+#   python -m src.data.reescrever --config configs/reescrever.yaml rodar --limit 20     # na VM; sem --limit: todos
+# Servidor, filtros, releitura e juiz são os de configs/fatos.yaml, para as perguntas novas passarem pela mesma régua.
+seed: 42
+fatos_config: configs/fatos.yaml
+gerador: gemma                                # Apache-2.0; o Qwen fica para as validações
+fatos: [data/interim/fatos/p1-aneel/gemma.jsonl, data/interim/fatos/p1-cemig/gemma.jsonl]
+alvos: [data/interim/fatos/p1-aneel/alvos.jsonl, data/interim/fatos/p1-cemig/alvos.jsonl]
+memoria: outputs/memoria/exp-005-epoca-4_oficial_qa_train_exp005.jsonl  # src.eval.memoria do EXP-005 no próprio treino
+saida_dir: data/interim/reescrever
+
+fatos_do_ato_cheio: 100                       # é onde o EXP-005 cai de 0,78 para 0,60 com outras palavras
+tipos_fora: [valor, tabela]                   # a prova quase não pede valor de tabela, e eles são 1 em cada 5 fatos dos atos cheios
+max_fatos: {aneel: 800, cemig: 3000}          # em cada fonte: núcleo da prova (ADR-0008), atos cheios e fatos esquecidos primeiro
+parecidos: 5                                  # perguntas com outra resposta mostradas ao gerador
+perguntas: 3
+max_tokens: 500
+max_igual: 0.75                               # Token F1 entre a pergunta nova e as que já existem: acima disso não ensina nada
+
+prompt:
+  system: |-
+    Você escreve perguntas de prova sobre documentos do setor elétrico brasileiro (ANEEL e CEMIG). Quem responde não pode consultar o documento. Você recebe um fato já pronto (evidência e resposta), as perguntas que já existem sobre ele e as de outros fatos parecidos. Escreva {n} perguntas novas com a mesma resposta.
+
+    REGRAS
+    - Use outras palavras: troque o verbo, os substantivos que tiverem sinônimo, a ordem e o tipo de pergunta (o que, qual, quem, como, em que caso, para que). Termos técnicos sem sinônimo, números e siglas ficam.
+    - As {n} perguntas têm formas diferentes entre si: uma direta; uma que parte de uma situação prática em que o fato se aplica; e uma que começa pelo detalhe que só este fato tem entre os parecidos. Não escreva "diferente de" nem "diferentemente de": a prova não pergunta assim.
+    - Cada pergunta diz o que separa este fato dos parecidos: a condição, a classe, o item, a etapa, o equipamento ou o período. Se ela também servisse para um dos parecidos, está errada. Quando os parecidos são de outros documentos, diga em pelo menos uma pergunta de que trata este (a empresa, a obra ou o assunto), se isso não entregar a resposta.
+    - Cada pergunta traz o nome do documento uma vez, escrito exatamente como foi dado, em posições diferentes da frase.
+    - Não mude o que é perguntado: a resposta completa continua sendo exatamente a que foi dada.
+    - Não entregue a resposta na pergunta. Nunca escreva "o trecho", "o texto", "este documento", "acima" nem "a seguir".
+    - Escreva como uma pessoa perguntaria numa prova: uma frase, direta, sem enfeite.
+  user: |-
+    Documento: {o_nome}
+    Assunto do documento: {assunto}
+    Seção: {secao}
+
+    Evidência: {evidencia}
+    Resposta: {resposta}
+
+    Perguntas que já existem sobre este fato:
+    {usadas}
+
+    Fatos parecidos (pergunta → resposta), que as suas perguntas não podem confundir com este:
+    {parecidos}

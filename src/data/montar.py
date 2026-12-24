@@ -130,7 +130,9 @@ def main(argv: list[str] | None = None) -> int:
     catalogo = {d["doc_id"]: d for d in ler_parcial(Path(cfg["catalogo"]))}
     blocos = [(list(ler_parcial(Path(b["arquivo"]))), b["copias"]) for b in cfg["fatos"]]
     m = cfg.get("memoria", {"por_fonte": 0})
-    memoria = separar_memoria([x for fatos, _ in blocos for x in fatos], m["por_fonte"], random.Random(cfg["seed"]))
+    # as perguntas de reescrever.py (reescrito: true) ficam fora do sorteio: a régua da memória é a mesma do treino sem elas
+    memoria = separar_memoria([x for b, (fatos, _) in zip(cfg["fatos"], blocos, strict=True) if not b.get("reescrito") for x in fatos],
+                              m["por_fonte"], random.Random(cfg["seed"]))
     pares, fora = montar(blocos, catalogo, cfg["peso_nome_principal"], rng)
     if a.limit:
         for x in pares[: a.limit * cfg["fatos"][0]["copias"]]:

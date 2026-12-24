@@ -171,6 +171,20 @@ python -m src.data.fatos amostra --conjunto piloto --gerador gemma --n 50   # pa
 python -m src.data.montar --config configs/montar/exp005.yaml
 ```
 
+### Perguntas com outras palavras (proposta)
+
+`src/data/reescrever.py` cria perguntas novas para fatos que **já estão** no treino. O EXP-005 guarda o fato na redação do treino e troca de fato quando a pergunta muda ([medição](03-avaliacao.md#memória-com-outras-palavras)). Por isso o Gemma recebe cada fato junto com os 5 que mais se parecem com ele, e a pergunta nova não pode servir para eles.
+
+- **Quais fatos:** até 800 da ANEEL e 3.000 da CEMIG. Vêm primeiro os do núcleo da prova ([ADR-0008](decisoes/0008-nucleo-da-prova.md)), os de documentos com 100 fatos ou mais e os que o EXP-005 não reproduz.
+- **Conferência:** os mesmos filtros e a mesma releitura de `fatos.py`. Também sai a pergunta quase igual a uma que já existe.
+- **Teste de 23/12 (20 fatos, ~1 min de GPU):** das 60 perguntas, 31 foram aprovadas, de 15 fatos. Uma das três formas saiu artificial ("Diferentemente de…"); o prompt foi corrigido e **ainda não foi testado de novo**.
+- **Custo estimado:** ~4 h de GPU para os 3.800 fatos. No `montar.py`, o arquivo entra com `reescrito: true`, para a `memoria_exp005` continuar a mesma régua.
+
+```bash
+python -m src.data.reescrever escolher             # sem GPU
+LIMIT=20 bash scripts/qa/reescrever_vm.sh          # na VM; sem LIMIT, todos, retomando de onde parou
+```
+
 ## Leitura (EXP-007)
 
 `python -m src.data.leitura --config configs/leitura.yaml` corta os documentos da prioridade 1 em passagens de até 500 caracteres, sem tabelas, sumário nem histórico de revisões. Cada uma leva na frente o nome do documento e a seção.
