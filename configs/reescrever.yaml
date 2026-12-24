@@ -12,7 +12,7 @@ saida_dir: data/interim/reescrever
 
 fatos_do_ato_cheio: 100                       # é onde o EXP-005 cai de 0,78 para 0,60 com outras palavras
 tipos_fora: [valor, tabela]                   # a prova quase não pede valor de tabela, e eles são 1 em cada 5 fatos dos atos cheios
-max_fatos: {aneel: 800, cemig: 3000}          # em cada fonte: núcleo da prova (ADR-0008), atos cheios e fatos esquecidos primeiro
+max_fatos: {aneel: 800, cemig: 3000}          # atos cheios primeiro; na CEMIG eles bastam, na ANEEL são 147 fatos e o resto são os esquecidos
 parecidos: 5                                  # perguntas com outra resposta mostradas ao gerador
 perguntas: 3
 max_tokens: 500

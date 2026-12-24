@@ -12,6 +12,7 @@ uma folha que já existe não é reescrita (ela pode ter as marcas de quem confe
 
 Com `base` na config (val_prova v2), o arquivo de saída começa com a versão congelada, byte a byte, e as perguntas novas
 entram depois, sem as quase iguais às das `referencias` (a própria base, o test.csv e os treinos que já foram usados).
+Uma `base` sem `arquivo` (val_grandes) só tira as quase iguais: a validação nova fica separada.
 """
 
 from __future__ import annotations
@@ -60,15 +61,18 @@ def linha(fato: dict[str, Any]) -> dict[str, Any]:
 
 
 def continuar(base: dict[str, Any], novas: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """A versão congelada, conferida pelo sha256, seguida das perguntas novas que não repetem nenhuma referência."""
-    sha = hashlib.sha256(Path(base["arquivo"]).read_bytes()).hexdigest()
-    if sha != base["sha256"]:
-        raise ValueError(f"{base['arquivo']} tem sha256 {sha}, e a versão congelada é {base['sha256']}")
+    """A versão congelada, se houver, conferida pelo sha256, seguida das perguntas novas que não repetem nenhuma referência."""
+    antigas = []
+    if base.get("arquivo"):
+        sha = hashlib.sha256(Path(base["arquivo"]).read_bytes()).hexdigest()
+        if sha != base["sha256"]:
+            raise ValueError(f"{base['arquivo']} tem sha256 {sha}, e a versão congelada é {base['sha256']}")
+        antigas = list(ler_parcial(Path(base["arquivo"])))
     for ref in base["referencias"]:
         perguntas, docs = perguntas_de(Path(ref))
         novas, n = tirar_parecidas(novas, perguntas, base["limite"], docs)
         log.info("%d perguntas novas quase iguais às de %s saíram", n, ref)
-    return [*ler_parcial(Path(base["arquivo"])), *novas]
+    return [*antigas, *novas]
 
 
 def folhas(linhas: list[dict[str, Any]], pessoas: list[str], por_pessoa: int, rng: random.Random

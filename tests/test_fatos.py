@@ -100,6 +100,19 @@ def test_nucleo_da_config_escolhe_as_secoes_que_a_prova_cobra():
     assert CFG["conjuntos"]["val-nucleo"]["tipos"] == CFG["conjuntos"]["nucleo"]["tipos"]
 
 
+def test_val_grandes_so_tem_documento_com_muitos_fatos(tmp_path):
+    def grava(nome, linhas):
+        (tmp_path / nome).write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in linhas), encoding="utf-8")
+        return str(tmp_path / nome)
+
+    docs = [{**DOC, "ato": "aneel:1"}, {**DOC, "doc_id": "aneel:2", "ato": "aneel:2"}]
+    fatos = grava("p1.jsonl", [{"doc_id": d} for d in ("aneel:1", "aneel:1", "aneel:2")])
+    cfg = {**CFG, "chunks": grava("ch.jsonl", [_chunk(i, doc=d) for d in ("aneel:1", "aneel:2") for i in range(2)]), "catalogo": grava("cat.jsonl", docs),
+           "conjuntos": {"g": {**CFG["conjuntos"]["val-grandes"], "cheios": {"minimo": 2, "fatos": [fatos]}}}}
+    alvos = F.carregar_alvos(cfg, "g", tmp_path / "g")
+    assert {a["doc_id"] for a in alvos} == {"aneel:1"} and all(a["id"].endswith("+g") for a in alvos)
+
+
 def test_segunda_passada_leva_os_fatos_que_ja_existem_e_tem_ids_proprios(tmp_path):
     def grava(nome, linhas):
         (tmp_path / nome).write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in linhas), encoding="utf-8")

@@ -157,6 +157,12 @@ def sortear(trechos: list[Alvo], gerais: list[Alvo], conjunto: dict[str, Any], r
     return escolhidos
 
 
+def docs_cheios(fatos: Iterable[dict[str, Any]], catalogo: dict[str, dict[str, Any]], minimo: int) -> set[str]:
+    """Os documentos dos atos com pelo menos `minimo` fatos: é onde o EXP-005 mais confunde um fato com outro."""
+    n = collections.Counter(catalogo[f["doc_id"]]["ato"] for f in fatos)
+    return {d for d, doc in catalogo.items() if n[doc["ato"]] >= minimo}
+
+
 def com_lacunas(alvos: list[Alvo], fatos: Iterable[dict[str, Any]]) -> list[Alvo]:
     """Segunda passada: cada alvo leva em `ja` os fatos que a primeira aprovou nele, para o gerador escrever só os outros."""
     ja: dict[str, list[str]] = collections.defaultdict(list)
@@ -518,7 +524,11 @@ def carregar_alvos(cfg: dict[str, Any], conjunto: str, pasta: Path) -> list[Alvo
     arquivo = pasta / "alvos.jsonl"
     if not arquivo.exists():
         catalogo, cj = {d["doc_id"]: d for d in ler_parcial(Path(cfg["catalogo"]))}, cfg["conjuntos"][conjunto]
-        alvos = montar_alvos(ler_parcial(Path(cfg["chunks"])), catalogo, cj, cfg["alvos"], cfg["seed"])
+        chunks = ler_parcial(Path(cfg["chunks"]))
+        if cheios := cj.get("cheios"):
+            docs = docs_cheios((f for a in cheios["fatos"] for f in ler_parcial(Path(a))), catalogo, cheios["minimo"])
+            chunks = [c for c in chunks if c["doc_id"] in docs]
+        alvos = montar_alvos(chunks, catalogo, cj, cfg["alvos"], cfg["seed"])
         if lacunas := cj.get("lacunas"):
             alvos = com_lacunas(alvos, [f for a in lacunas for f in ler_parcial(Path(a))])
         # o id do fato sai do id do alvo: sem o sufixo, a segunda passada repetiria os ids da primeira no mesmo trecho
@@ -531,7 +541,7 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("etapa", choices=["alvos", "prompt", "importar", "gerar", "filtrar", "conferir", "rodar", "amostra"])
     p.add_argument("--config", type=Path, default=Path("configs/fatos.yaml"))
-    p.add_argument("--conjunto", required=True, help="nome em conjuntos: piloto, p1-aneel, p1-cemig, p2, p3, val, nucleo, val-nucleo")
+    p.add_argument("--conjunto", required=True, help="nome em conjuntos: piloto, p1-aneel, p1-cemig, p2, p3, val, nucleo, val-nucleo, val-grandes")
     p.add_argument("--gerador", help="nome em geradores")
     p.add_argument("--limit", type=int, help="só os N primeiros alvos (teste pequeno, em pasta própria)")
     p.add_argument("--n", type=int, default=50, help="fatos da amostra")

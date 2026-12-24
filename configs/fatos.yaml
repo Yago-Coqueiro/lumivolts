@@ -100,6 +100,14 @@ conjuntos:
     sorteio: {aneel/1: 70, cemig/1: 90}       # na ANEEL são quase todos os trechos do núcleo
     trechos_por_documento: 20
     gerais: 20
+  val-grandes:                                # validação só dos documentos grandes (configs/val_grandes.yaml), com o Qwen
+    max_fatos: 4
+    redacoes: 1
+    sufixo: "+g"
+    cheios: {minimo: 100, fatos: [data/interim/fatos/p1-aneel/gemma.jsonl, data/interim/fatos/p1-cemig/gemma.jsonl]}
+    sorteio: {aneel/1: 45, cemig/1: 145}      # 3 documentos grandes na ANEEL e 29 na CEMIG
+    trechos_por_documento: 15
+    gerais: 20
 
 importar:                                     # pares que já existem e passam só pela conferência
   antigos: data/processed/qa_train_prova.jsonl

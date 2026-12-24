@@ -93,6 +93,10 @@ def test_v2_comeca_com_a_v1_intacta_e_nao_repete_pergunta(tmp_path):
     assert (tmp_path / "v2.jsonl").read_bytes().startswith((tmp_path / "v1.jsonl").read_bytes())
     # saem a 0 (está na v1), a 1 (treino do mesmo documento) e a 3 (prova); a 2 fica, porque o treino a pergunta de outro documento
     assert [x["id"] for x in ler_val(tmp_path / "v2.jsonl")] == [FATOS[0]["id"], novos[2]["id"], novos[4]["id"]]
+    cfg["base"] = {k: v for k, v in cfg["base"].items() if k not in ("arquivo", "sha256")}  # val_grandes: só as novas, com o mesmo filtro
+    (tmp_path / "g.yaml").write_text(yaml.safe_dump({**cfg, "saida": str(tmp_path / "g.jsonl")}), encoding="utf-8")
+    assert V.main(["--config", str(tmp_path / "g.yaml")]) == 0
+    assert [x["id"] for x in ler_val(tmp_path / "g.jsonl")] == [novos[2]["id"], novos[4]["id"]]
     (tmp_path / "v1.jsonl").write_text("{}\n", encoding="utf-8")
     with pytest.raises(ValueError, match="versão congelada"):
         V.main(["--config", str(tmp_path / "c.yaml")])

@@ -155,6 +155,7 @@ As 20 perguntas públicas da ANEEL são todas sobre atos da prioridade 1, que t�
 | `val` | sorteio para a `val_prova`, uma pergunta por fato | 220 | 438 |
 | `nucleo` | segunda passada no que a prova pública mais cobra, só com os fatos que faltam ([ADR-0008](decisoes/0008-nucleo-da-prova.md), proposta) | 257 | 1.393 |
 | `val-nucleo` | o mesmo recorte, para a `val_prova` v2 | 174 | 689 |
+| `val-grandes` | validação só dos 32 documentos com 100 fatos ou mais no treino (`configs/val_grandes.yaml`) | 203 | 811 |
 | `antigos` | os 3.803 fatos do Qwen3-8B, que passam só pela conferência | 2.190 | — |
 
 - **Alvo** é um trecho de até 2.000 caracteres ou a **visão geral** de um documento (o começo e a lista de seções e tabelas), de onde saem objetivo, escopo e vigência. Os atos prioritários da ANEEL têm 6 vezes menos texto que as normas da CEMIG e a prova pergunta igual dos dois, então cada trecho deles rende mais fatos.
@@ -175,7 +176,7 @@ python -m src.data.montar --config configs/montar/exp005.yaml
 
 `src/data/reescrever.py` cria perguntas novas para fatos que **já estão** no treino. O EXP-005 guarda o fato na redação do treino e troca de fato quando a pergunta muda ([medição](03-avaliacao.md#memória-com-outras-palavras)). Por isso o Gemma recebe cada fato junto com os 5 que mais se parecem com ele, e a pergunta nova não pode servir para eles.
 
-- **Quais fatos:** até 800 da ANEEL e 3.000 da CEMIG. Vêm primeiro os do núcleo da prova ([ADR-0008](decisoes/0008-nucleo-da-prova.md)), os de documentos com 100 fatos ou mais e os que o EXP-005 não reproduz.
+- **Quais fatos:** até 800 da ANEEL e 3.000 da CEMIG. Vêm primeiro os de documentos com 100 fatos ou mais e, entre eles, os que o EXP-005 não reproduz. São 32 documentos: 29 da CEMIG, que enchem a cota dela, e 3 da ANEEL. O resto da ANEEL começa pelos fatos que o EXP-005 não reproduz. O recorte usa o nosso treino, não o `test.csv`.
 - **Conferência:** os mesmos filtros e a mesma releitura de `fatos.py`. Também sai a pergunta quase igual a uma que já existe.
 - **Teste de 23/12 (20 fatos, ~1 min de GPU):** das 60 perguntas, 31 foram aprovadas, de 15 fatos. Uma das três formas saiu artificial ("Diferentemente de…"); o prompt foi corrigido e **ainda não foi testado de novo**.
 - **Custo estimado:** ~4 h de GPU para os 3.800 fatos. No `montar.py`, o arquivo entra com `reescrito: true`, para a `memoria_exp005` continuar a mesma régua.

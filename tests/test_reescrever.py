@@ -27,7 +27,7 @@ FATOS = [_fato(1, f"Na {NOME}, qual é o prazo da vistoria comum?", "10 dias"),
 
 def test_escolhe_atos_cheios_e_fatos_esquecidos():
     medidas = [{"fato": "4", "decorada": False}, {"fato": "4", "decorada": True}, {"fato": "2", "decorada": False}]
-    e = R.escolher(FATOS, R.fracos(medidas), set(), CATALOGO, CFG)
+    e = R.escolher(FATOS, R.fracos(medidas), CATALOGO, CFG)
     e = {x["id"]: x for x in e}
     assert set(e) == {"1", "2", "3", "4"}  # o 5 está firme e em ato pequeno: é o último da fila
     assert e["2"]["parecidos"] == [f"Na {NOME}, qual é o prazo da vistoria comum? → 10 dias"]
@@ -36,22 +36,17 @@ def test_escolhe_atos_cheios_e_fatos_esquecidos():
 
 def test_linha_de_tabela_e_valor_ficam_de_fora():
     tabela = [{**FATOS[0], "evidencia": "20 | 820.94"}, {**FATOS[1], "tipo": "valor"}]
-    assert R.escolher(tabela, {}, set(), CATALOGO, CFG) == []
+    assert R.escolher(tabela, {}, CATALOGO, CFG) == []
 
 
-def test_nucleo_da_prova_vem_primeiro():
-    catalogo = {d: {**CATALOGO[d], "tipo": t} for d, t in (("cheio", "Portaria"), ("vazio", "ND"))}
-    alvos = [{"id": "b", "doc_id": "vazio", "secao": "1. Objetivo"}, {"id": "c", "doc_id": "vazio", "secao": "9. Desenhos"},
-             {"id": "d", "doc_id": "cheio", "secao": "Objetivo"}]
-    nucleo = R.no_nucleo(alvos, catalogo, {"ND": "objetiv"})
-    assert nucleo == {"b"}
-    fatos = [{**x, "alvo": a} for x, a in zip(FATOS[3:], "cb", strict=True)]
-    assert [x["id"] for x in R.escolher(fatos, {}, nucleo, catalogo, {**CFG, "max_fatos": {"aneel": 1}})] == ["5"]
+def test_ato_cheio_vem_antes_do_fato_esquecido_de_ato_pequeno():
+    e = R.escolher(FATOS, {"4": 1.0, "2": 0.5}, CATALOGO, {**CFG, "max_fatos": {"aneel": 1}})
+    assert [x["id"] for x in e] == ["2"]
 
 
 def test_ato_pequeno_e_comparado_com_os_outros_da_fonte():
     outro = _fato(6, f"Na {NOME}, o que é medidor de ramal?", "peça", "cheio")
-    e = {x["id"]: x for x in R.escolher([*FATOS, outro], {}, set(), CATALOGO, {**CFG, "max_fatos": {"aneel": 9}})}
+    e = {x["id"]: x for x in R.escolher([*FATOS, outro], {}, CATALOGO, {**CFG, "max_fatos": {"aneel": 9}})}
     assert e["4"]["parecidos"] == [f"Na {NOME}, o que é medidor de ramal? → peça"]
 
 

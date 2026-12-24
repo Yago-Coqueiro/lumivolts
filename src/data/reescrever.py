@@ -18,7 +18,6 @@ import heapq
 import json
 import logging
 import random
-import re
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
@@ -36,6 +35,7 @@ from src.data.fatos import (
     aprovar,
     citacao,
     conferir,
+    docs_cheios,
     lotes_do_juiz,
     motivo_da_pergunta,
     preencher,
@@ -55,22 +55,16 @@ def fracos(medidas: Iterable[dict[str, Any]]) -> dict[str, float]:
     return {f: sum(v) / len(v) for f, v in erros.items()}
 
 
-def no_nucleo(alvos: Iterable[dict[str, Any]], catalogo: dict[str, dict[str, Any]], tipos: dict[str, str | None]) -> set[str]:
-    """Os alvos dos tipos de documento e das seções que a prova mais cobra (ADR-0008, conjunto `nucleo` do fatos.yaml)."""
-    return {a["id"] for a in alvos if (t := catalogo[a["doc_id"]]["tipo"]) in tipos and re.search(tipos[t] or "", a["secao"], re.IGNORECASE)}
-
-
-def escolher(fatos: list[Fato], fraqueza: dict[str, float], nucleo: set[str], catalogo: dict[str, dict[str, Any]],
-             cfg: dict[str, Any]) -> list[Fato]:
-    """Os fatos a reescrever, com seus parecidos. Em cada fonte, primeiro os do núcleo da prova, os de atos cheios e os
-    esquecidos. A saída é embaralhada: se o tempo de GPU acabar no meio, o que ficou pronto não é de um documento só."""
+def escolher(fatos: list[Fato], fraqueza: dict[str, float], catalogo: dict[str, dict[str, Any]], cfg: dict[str, Any]) -> list[Fato]:
+    """Os fatos a reescrever, com seus parecidos. Em cada fonte, primeiro os de atos cheios e, entre eles e depois
+    deles, os esquecidos. A saída é embaralhada: se o tempo de GPU acabar no meio, o que ficou pronto não é de um documento só."""
     ato = {x["id"]: catalogo[x["doc_id"]]["ato"] for x in fatos}
-    tamanho = collections.Counter(ato.values())
-    cheio = {i for i, a in ato.items() if tamanho[a] >= cfg["fatos_do_ato_cheio"]}
+    docs = docs_cheios(fatos, catalogo, cfg["fatos_do_ato_cheio"])
+    cheio = {x["id"] for x in fatos if x["doc_id"] in docs}
     sorteio = random.Random(cfg["seed"])
     candidatos = [x for x in fatos if x["tipo"] not in cfg["tipos_fora"] and "|" not in x["evidencia"]]  # "|": linha de tabela
     sorteio.shuffle(candidatos)
-    candidatos.sort(key=lambda x: -((x["alvo"] in nucleo) + (x["id"] in cheio) + fraqueza.get(x["id"], 0.0)))
+    candidatos.sort(key=lambda x: (x["id"] not in cheio, -fraqueza.get(x["id"], 0.0)))
     escolhidos = [x for fonte, n in cfg["max_fatos"].items() for x in [c for c in candidatos if c["fonte"] == fonte][:n]]
     sorteio.shuffle(escolhidos)
     palavras = {x["id"]: set(conteudo(" ".join(x["perguntas"].values()), catalogo[x["doc_id"]]).split()) for x in fatos}
@@ -87,7 +81,7 @@ def escolher(fatos: list[Fato], fraqueza: dict[str, float], nucleo: set[str], ca
                  for y in grupos[ato[i] if i in cheio else x["fonte"]] if respostas[y["id"]] != respostas[i] and minhas & palavras[y["id"]])
         return [f"{next(iter(y['perguntas'].values()))} → {y['resposta']}" for _, _, y in heapq.nlargest(cfg["parecidos"], notas)]
 
-    return [{**x, "nucleo": x["alvo"] in nucleo, "cheio": x["id"] in cheio, "fraco": round(fraqueza.get(x["id"], 0.0), 2),
+    return [{**x, "cheio": x["id"] in cheio, "fraco": round(fraqueza.get(x["id"], 0.0), 2),
              "parecidos": parecidos(x)} for x in escolhidos]
 
 
@@ -124,7 +118,7 @@ def filtrar(brutos: Iterable[dict[str, Any]], fatos: dict[str, Fato], alvos: dic
             else:
                 ficam.append(pergunta)
         if ficam:
-            campos = {k: v for k, v in fato.items() if k not in ("parecidos", "nucleo", "cheio", "fraco", "f1_volta")}
+            campos = {k: v for k, v in fato.items() if k not in ("parecidos", "cheio", "fraco", "f1_volta")}
             aprovados.append({**campos, "id": f"{fato['id']}~r", "perguntas": {f"n{i}": p for i, p in enumerate(ficam)}})
     return aprovados, {"brutas": brutas, "perguntas": sum(len(x["perguntas"]) for x in aprovados), "fatos": len(aprovados),
                        "rejeitadas": dict(motivos.most_common())}
@@ -144,11 +138,10 @@ def main(argv: list[str] | None = None) -> int:
     if a.etapa == "escolher":
         catalogo = {d["doc_id"]: d for d in ler_parcial(Path(cf["catalogo"]))}
         fatos = [x for f in cfg["fatos"] for x in ler_parcial(Path(f))]
-        nucleo = no_nucleo((x for f in cfg["alvos"] for x in ler_parcial(Path(f))), catalogo, cf["conjuntos"]["nucleo"]["tipos"])
-        escolhidos = escolher(fatos, fracos(ler_parcial(Path(cfg["memoria"]))), nucleo, catalogo, cfg)
+        escolhidos = escolher(fatos, fracos(ler_parcial(Path(cfg["memoria"]))), catalogo, cfg)
         gravar_jsonl(lista, escolhidos)
         log.info("%d de %d fatos: %s", len(escolhidos), len(fatos), dict(collections.Counter(
-            " ".join([x["fonte"], *(k for k in ("nucleo", "cheio", "fraco") if x[k])]) for x in escolhidos)))
+            " ".join([x["fonte"], *(k for k in ("cheio", "fraco") if x[k])]) for x in escolhidos)))
         return 0
     fatos = list(ler_parcial(lista))[: a.limit]
     if a.limit:
