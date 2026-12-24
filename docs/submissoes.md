@@ -7,5 +7,8 @@ Limite: 5 por dia. Só enviar o que melhorou na validação local. Antes de envi
 | 2026-12-16 | Felipe | EXP-000 | `submissions/baseline_curto.csv` (sha 3fa9c934…) | 0,1377 (medido em 20/12) | 0,17510 (3º de 4) | não |
 | 2026-12-20 | Felipe | EXP-001 | `submissions/exp-001_curto.csv` (sha 51e51b19…) | 0,2408 | 0,31003 | a decidir |
 | 2026-12-21 | Claude (pedido do Felipe) | EXP-003 | `submissions/exp-003_curto.csv` (sha a782ceea…) | não mede (tudo virou treino) | 0,29110 | a decidir |
-| 2026-12-22, 14:23 | a preencher | EXP-004 (época 4) | `submissions/exp-004-epoca-4_oficial.csv` (sha ecbbf232…), perfil oficial | perfil oficial: 0,2954 nos novos · 0,3413 nos vistos | 0,23043 | a decidir |
-| 2026-12-23, 13:20 | um colega e KauaSandes (2 envios iguais, com 7 s de diferença) | EXP-005 (época 4) | `submissions/exp-005-epoca-4_oficial.csv` (sha 0f9b0a0e…), perfil oficial | `val_prova`: 0,6546 | **0,35237** | a decidir |
+| 2026-12-22, 14:23 | Yago (Claude, pela API) | EXP-004 (época 4) | `submissions/exp-004-epoca-4_oficial.csv` (sha ecbbf232…), perfil oficial | perfil oficial: 0,2954 nos novos · 0,3413 nos vistos | 0,23043 | a decidir |
+| 2026-12-23, 13:20 | Yago (Claude, pela API) e Kauã (2 envios iguais, com 7 s de diferença) | EXP-005 (época 4) | `submissions/exp-005-epoca-4_oficial.csv` (sha 0f9b0a0e…), perfil oficial | `val_prova`: 0,6546 | **0,35237** | a decidir |
+| 2026-12-24, 06:42 | Yago (Claude, pela API) | EXP-007 (época 4) | `submissions/exp-007-epoca-4_oficial.csv` (sha 51863e49…), perfil oficial | `val_prova`: 0,6588 (empate com o EXP-005) | 0,29491 | não |
+
+O placar público usa ~32 das 40 perguntas. O EXP-007 empatou com o EXP-005 na `val_prova` e caiu 0,057 no Kaggle: em sorteios de 32 perguntas da `val_prova`, uma queda assim aparece em só 3% das vezes. Ou seja, o Kaggle pergunta coisas que as nossas réguas não cobrem ([`03-avaliacao.md`](03-avaliacao.md#régua--kaggle-2412)).

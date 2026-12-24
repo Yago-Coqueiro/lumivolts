@@ -2,7 +2,7 @@
 
 - **Data:** 2026-12-22
 - **Autor:** Yago (execução na VM pelo Claude)
-- **Status:** planejado
+- **Status:** concluído em 23/12 (treino das 04:53 às 09:05 na VM; fila religada pelo Kauã à 01:21)
 
 ## Hipótese
 
@@ -18,9 +18,9 @@ O EXP-004 guarda quase todo fato que estava no treino (0,966 na `memoria_prova`)
 
 ## Como reproduzir
 
-- Commit: COMMIT_AQUI
+- Commit: `eb74fc5` (código que estava na VM)
 - Configs: `configs/montar/exp005.yaml` (dados) e `configs/train/exp005_p1.yaml` (treino)
-- Dados: DADOS_AQUI
+- Dados: `qa_train_exp005.jsonl` (sha `bb6b5b43`, 48.437 perguntas de 16.641 fatos e 591 documentos; CEMIG com 10.496 de 12.802 fatos aprovados)
 - Comando (na VM, pela fila):
 
 ```bash
@@ -31,12 +31,25 @@ CONFIG=configs/eval_oficial.yaml ADAPTER=outputs/exp-005/epoca-N VAL=data/proces
 
 ## Resultado
 
-RESULTADOS_AQUI
+| Métrica | Anterior (EXP-004, época 4) | Este (época 4) |
+| --- | --- | --- |
+| Token F1 val (`val_prova`) | 0,3834 | **0,6546** (+0,2713, IC95 [+0,21, +0,33]: ganha; ANEEL +0,22, CEMIG +0,36) |
+| Precisão · revocação val | — | 0,6807 · 0,6564 |
+| Tamanho médio da resposta | — | 10,0 tokens, 0 cortadas no limite |
+| Vistos · novos | 0,3413 · 0,2954 | 0,3939 · 0,3986 |
+| Memória (`memoria_exp005`, 296) | — | 0,8607 |
+| Tempo de GPU | 1 h 51 | 4 h 12 (24.220 passos) |
+| Kaggle público | 0,23043 | **0,35237** (enviado duas vezes, o mesmo arquivo) |
+
+`val_prova` por época: 0,5111 · 0,5932 · 0,6236 · 0,6546. Ainda sobe na 4ª.
 
 ## Análise
 
-ANALISE_AQUI
+- **A cobertura era o limite.** Somar os fatos da prioridade 1 subiu a `val_prova` em 0,27 e o Kaggle em 0,12, o maior salto até aqui, e sem perder nos vistos.
+- **O que sobra é memória com outras palavras.** O Kauã mediu que o EXP-005 reproduz 93,7% das respostas do próprio treino, mas tira 0,726 quando o fato estava no treino e a pergunta vem com outras palavras, e 0,533 quando o fato não estava ([03-avaliacao](../03-avaliacao.md#memória-com-outras-palavras)).
+- **O LoRA maior não muda isso:** o r=32 empata ([EXP-008](EXP-008-lora-r32.md)).
+- **A régua fica acima do Kaggle** (0,65 contra 0,35): a `val_prova` pergunta sobre o que o gerador escolheu, e o Kaggle não ([03-avaliacao](../03-avaliacao.md#régua--kaggle-2412)).
 
 ## Próximo passo
 
-PROXIMO_AQUI
+- Melhor modelo medido até 24/12 e base de comparação do MVP 7.5. Os textos de leitura ([EXP-007](EXP-007-textos-de-leitura.md)) empataram na régua e caíram no Kaggle; as perguntas com outras palavras (EXP-009, proposta do Kauã) esperam o ok do time.
