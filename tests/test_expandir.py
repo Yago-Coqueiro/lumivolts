@@ -102,3 +102,44 @@ def test_sft_treina_os_blocos_novos_por_inteiro_e_a_inferencia_remonta(tmp_path,
     assert info["blocos_novos"] == [2, 6]
     w = model.base_model.model.model.layers[2].mixer.down_proj
     assert w.modules_to_save["default"].weight.any() and torch.is_tensor(w.modules_to_save["default"].weight)
+
+
+def test_grpo_parte_do_adapter_com_blocos_novos_e_mexe_so_no_lora(tmp_path, nemotron_mini, monkeypatch):
+    """Etapa E do MVP 7.6: o reforço por cima do EXP-012 remonta os 46 blocos pelo expansao.json do adapter de
+    partida, deixa os blocos novos como estão e grava o expansao.json junto do adapter final."""
+    pytest.importorskip("torch")
+    pytest.importorskip("peft")
+    from safetensors.torch import load_file
+
+    from src.train import grpo, sft
+
+    pares = [{"id": f"p{i}", "fato": f"f{i}", "pergunta": f"Qual é o prazo {i}?", "resposta": "90 dias"} for i in range(4)]
+    (tmp_path / "treino.jsonl").write_text("".join(json.dumps(p) + "\n" for p in pares), encoding="utf-8")
+    icfg = yaml.safe_load(Path("configs/infer_oficial.yaml").read_text(encoding="utf-8"))
+    icfg["dtype"] = "float32"
+    (tmp_path / "infer.yaml").write_text(yaml.safe_dump(icfg, allow_unicode=True), encoding="utf-8")
+    cfg = yaml.safe_load(Path("configs/train/exp012_blocos.yaml").read_text(encoding="utf-8"))
+    cfg.update({"infer_config": str(tmp_path / "infer.yaml"), "output_dir": str(tmp_path / "sft"), "device": "cpu",
+                "data": {"train": str(tmp_path / "treino.jsonl"), "val": None}, "blocos_novos": {"depois_de": [1, 4]}})
+    cfg["lora"]["target_modules"] = ["in_proj", "up_proj", "down_proj"]
+    cfg["train"].update({"batch_size": 4, "grad_accum": 1, "epochs": 1, "max_steps": -1, "gradient_checkpointing": False,
+                         "chunk_size": None, "agrupar_por_tamanho": False, "salvar_por_epoca": False, "lr": 1e-2})
+    (tmp_path / "sft.yaml").write_text(yaml.safe_dump(cfg, allow_unicode=True), encoding="utf-8")
+    assert sft.main(["--config", str(tmp_path / "sft.yaml"), "--snapshot", str(nemotron_mini), "--device", "cpu"]) == 0
+
+    g = yaml.safe_load(Path("configs/train/exp010_grpo.yaml").read_text(encoding="utf-8"))
+    g.update({"infer_config": str(tmp_path / "infer.yaml"), "adapter_inicial": str(tmp_path / "sft"),
+              "output_dir": str(tmp_path / "rl"), "device": "cpu", "data": {"train": str(tmp_path / "treino.jsonl")}})
+    g["grpo"].update({"amostras": 3, "max_tokens": 4, "perguntas_por_passo": 2, "salvar_cada": 10, "chunk_size": None,
+                      "lr": 1e-2})
+    (tmp_path / "rl.yaml").write_text(yaml.safe_dump(g, allow_unicode=True), encoding="utf-8")
+    # o modelo mini erra tudo (F1 0 em todas as respostas, sem sinal): uma recompensa que varia com o texto dá sinal
+    monkeypatch.setattr(grpo, "recompensa", lambda texto, *_: len(texto) % 3 / 2)
+    assert grpo.main(["--config", str(tmp_path / "rl.yaml"), "--snapshot", str(nemotron_mini), "--device", "cpu",
+                      "--limit", "4"]) == 0
+    assert E.do_adapter(tmp_path / "rl") == [1, 4]
+    antes, depois = load_file(tmp_path / "sft" / "adapter_model.safetensors"), load_file(tmp_path / "rl" / "adapter_model.safetensors")
+    assert set(antes) == set(depois)
+    cheios = [k for k in antes if "lora_" not in k]
+    assert cheios and all(antes[k].equal(depois[k]) for k in cheios)  # blocos novos congelados
+    assert any(not antes[k].equal(depois[k]) for k in antes if "lora_" in k)  # o LoRA aprendeu

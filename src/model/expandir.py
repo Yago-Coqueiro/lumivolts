@@ -82,14 +82,20 @@ def gravar(pasta: Path, depois_de: list[int], tipos_base: list[str]) -> None:
                                             ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
 
-def do_adapter(adapter: str | Path | None) -> list[int] | None:
-    """As posições gravadas na pasta do adapter ou na pasta de cima (o `epoca-N` fica dentro do output_dir)."""
+def arquivo_do_adapter(adapter: str | Path | None) -> Path | None:
+    """O expansao.json da pasta do adapter ou da pasta de cima (o `epoca-N` fica dentro do output_dir)."""
     if not adapter:
         return None
     for pasta in (Path(adapter), Path(adapter).parent):
         if (pasta / ARQUIVO).exists():
-            return json.loads((pasta / ARQUIVO).read_text(encoding="utf-8"))["depois_de"]
+            return pasta / ARQUIVO
     return None
+
+
+def do_adapter(adapter: str | Path | None) -> list[int] | None:
+    """As posições dos blocos novos do adapter, ou None se ele é do Lumi de 42 blocos."""
+    arq = arquivo_do_adapter(adapter)
+    return json.loads(arq.read_text(encoding="utf-8"))["depois_de"] if arq else None
 
 
 def nomes_dos_novos(novos: list[int], prefixo: str = "model.layers") -> list[str]:

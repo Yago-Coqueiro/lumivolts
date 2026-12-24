@@ -2,7 +2,7 @@
 
 - **Data:** 2026-12-24
 - **Autor:** Yago (com o Claude)
-- **Status:** na fila (MVP 7.6 Etapa C; o pré-teste da Etapa A passou no portão)
+- **Status:** concluído: empate com o EXP-005 no Kaggle (0,35303) e 0,079 abaixo do EXP-010; descartado (ADR-0009)
 
 ## Hipótese
 
@@ -29,31 +29,37 @@ Passou no portão: com o trecho, o EXP-005 responde bem melhor, então o profess
 
 ## Como reproduzir
 
-- Commit: a preencher
+- Commit: `bb5933b` (o professor lê um trecho por vez; o 1º treino, com o lote de 8 trechos de uma vez, estourou os 26 GB)
 - Config: `configs/train/exp011_destilar.yaml`
 - Comando (na VM):
 
 ```bash
 AMBIENTE=kernels bash scripts/vm/py_vm.sh -m src.train.destilar --config configs/train/exp011_destilar.yaml --limit 20 --output-dir outputs/exp-011-teste
-AMBIENTE=kernels TIMEOUT=7200 bash scripts/vm/py_vm.sh -m src.train.destilar --config configs/train/exp011_destilar.yaml --resume
+PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True AMBIENTE=kernels TIMEOUT=14400 bash scripts/vm/py_vm.sh -m src.train.destilar --config configs/train/exp011_destilar.yaml --resume
+bash scripts/vm/py_vm.sh -m src.infer.predict --config configs/infer_oficial.yaml --prompt oficial --adapter outputs/exp-011 --out submissions/exp-011_oficial.csv
 ```
 
 ## Resultado
 
-A preencher depois do treino. Decide o Kaggle ([ADR-0009](../decisoes/0009-kaggle-decide.md)): ganha se passar o EXP-005 (0,35237) por +0,03 ou mais. A `val_prova` entra só no registro.
+Decide o Kaggle ([ADR-0009](../decisoes/0009-kaggle-decide.md)). Quando o EXP-011 ficou pronto, o melhor já era o EXP-010 (0,43175), e o EXP-011 fica 0,079 abaixo dele. Contra o EXP-005, de onde partiu, é empate (+0,0007). A `val_prova` entra só no registro.
 
-| Métrica | EXP-005 | Este |
-| --- | --- | --- |
-| Kaggle público | 0,35237 | |
-| `val_prova` (só registro) | 0,6546 | |
-| Tamanho médio da resposta (tokens) | 10,0 | |
-| Respostas vazias · cortadas | 0 · 0 | |
-| Tempo de GPU | 4 h 12 (do zero) | |
+| Métrica | EXP-005 | EXP-010 | Este |
+| --- | --- | --- | --- |
+| Kaggle público | 0,35237 | **0,43175** | 0,35303 |
+| `val_prova` (só registro) | 0,6546 | 0,6589 | na fila, depois do EXP-012 |
+| Tamanho médio da resposta no `test.csv` (tokens) | 10,0 | 13,3 | 14,6 |
+| Respostas vazias · cortadas | 0 · 0 | 0 · 0 | 0 · 0 |
+| Respostas diferentes das do EXP-005 no `test.csv` | — | 13 de 40 | 23 de 40 |
+| Tempo de GPU | 4 h 12 (do zero) | 1 h 20 | ~2 h (1.875 passos de ~3,7 s; 1 h 30 perdida num estouro de memória) |
+
+Treino: 14.996 exemplos (13.602 com trecho), 1 época. Médias por bloco de 250 passos: o KL caiu de 0,263 para 0,171, e a CE do gabarito ficou em ~0,10 o tempo todo.
 
 ## Análise
 
-A preencher.
+- O aluno chegou mais perto do professor (KL −35%), mas isso não virou acerto na prova. Ele trocou 23 das 40 respostas do EXP-005, mais que o reforço (13), e o saldo deu zero. Muitas das respostas novas são frases plausíveis com o fato errado ("compartimento subterrâneo que se destina à instalação de um manancial").
+- O pré-teste mostrou que o professor com o trecho acerta mais (0,863 contra 0,705), mas só nas perguntas que têm trecho. Na prova não há trecho, e imitar o professor ensina a forma da resposta dele, não o fato que ele leu.
+- O reforço, que só reforça respostas que o próprio modelo já dá, ganhou. A destilação, que tenta pôr no modelo a resposta de um professor que vê mais, empatou. Isso combina com o diagnóstico do MVP 7.6: o fato já está guardado, e o que falha é o caminho até ele.
 
 ## Próximo passo
 
-A preencher.
+Sai da fila. Não entra na combinação da Etapa E.

@@ -25,6 +25,7 @@ import json
 import logging
 import os
 import random
+import shutil
 import sys
 import time
 from pathlib import Path
@@ -150,7 +151,11 @@ def main(argv: list[str] | None = None) -> int:
         from huggingface_hub import snapshot_download
         snap = Path(snapshot_download(icfg["model"], revision=icfg["revision"], token=False,
                                       allow_patterns=["*.json", "*.safetensors", "*.jinja", "tokenizer*"]))
-    model, tok, info = carregar(snap, device=device, dtype=icfg["dtype"], chunk_size=g.get("chunk_size"))
+    from src.model.expandir import arquivo_do_adapter, do_adapter
+    expansao = do_adapter(cfg.get("adapter_inicial"))  # o adapter de partida diz se o modelo tem blocos novos (EXP-012)
+    model, tok, info = carregar(snap, device=device, dtype=icfg["dtype"], chunk_size=g.get("chunk_size"), expansao=expansao)
+    if expansao:  # o predict e o fundir acham as posições na pasta do adapter final
+        shutil.copy(arquivo_do_adapter(cfg["adapter_inicial"]), out / "expansao.json")
     model.config.use_cache = True  # o sorteio usa o cache; o passo de treino é um forward inteiro, sem cache
     retomar = _ultimo_checkpoint(out) if a.resume else None
     inicial = str(retomar) if retomar else cfg.get("adapter_inicial")
@@ -161,6 +166,10 @@ def main(argv: list[str] | None = None) -> int:
         model = get_peft_model(model, LoraConfig(r=lc["r"], lora_alpha=lc["alpha"], lora_dropout=0.0,
                                                  target_modules=lc["target_modules"], task_type="CAUSAL_LM"))
     model.eval()  # sem dropout: o log-prob do treino é o mesmo do sorteio
+    if expansao:  # os blocos novos ficam como o SFT deixou: em bf16, um passo de lr 1e-5 some no arredondamento
+        for n, x in model.named_parameters():
+            if "modules_to_save" in n:
+                x.requires_grad_(False)
     treinaveis = [x for x in model.parameters() if x.requires_grad]
     opt = torch.optim.AdamW(treinaveis, lr=g["lr"], weight_decay=0.0)
     passo, feitas = 0, 0
