@@ -13,7 +13,7 @@ O EXP-004 guarda quase todo fato que estava no treino (0,966 na `memoria_prova`)
 - **+ fatos da prioridade 1**, gerados pelo Gemma a partir de 536 trechos da ANEEL e 2.973 da CEMIG, com 3 perguntas por fato e a mesma conferência do portão ([ADR-0006](../decisoes/0006-gerador-de-fatos.md)).
 - Os fatos antigos entram como no EXP-004, sem a conferência nova, para que só a prioridade 1 mude.
 - Montagem por `src/data/montar.py`: 60% das perguntas citam o documento pelo nome principal e o resto por um apelido. Sai do treino a pergunta quase igual a uma do `test.csv` (de qualquer documento) ou de uma validação (do mesmo documento).
-- Régua nova: a `val_prova` (Qwen, ~300 perguntas, conferida à mão) entra como `data.val` e decide.
+- Régua nova: a `val_prova` (Qwen, 154 perguntas, lidas uma a uma pelo Claude; falta a conferência do time) entra como `data.val` e decide.
 - Igual: LoRA bf16 r=16, α=32, lr 2e-4 cosseno, lote efetivo 8, fim duplo, só a pergunta, kernels da Mamba.
 
 ## Como reproduzir

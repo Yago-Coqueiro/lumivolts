@@ -1,4 +1,4 @@
-# Textos de leitura para o EXP-006: os documentos prioritários em passagens curtas, sem tabelas. Sem GPU:
+# Textos de leitura para o EXP-007: os documentos prioritários em passagens curtas, sem tabelas. Sem GPU:
 #   python -m src.data.leitura --config configs/leitura.yaml [--limit 3]
 seed: 42
 docs: data/interim/docs.jsonl

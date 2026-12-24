@@ -1,0 +1,23 @@
+# val_prova v2 (ADR-0008): a v1 congelada, intacta, mais ~200 perguntas do núcleo da prova. Sem GPU, depois de gerar e
+# conferir o conjunto val-nucleo na VM:
+#   CONJUNTO=val-nucleo GERADOR=qwen bash scripts/qa/fatos_vm.sh      # na VM, ~40 min
+#   python -m src.data.val_prova --config configs/val_prova_v2.yaml [--limit 20]
+seed: 42
+base:                                          # a saída começa com este arquivo, byte a byte
+  arquivo: data/processed/val_prova.jsonl
+  sha256: 8c44d6154a842982eb8a0f66373bf2463aa42d24ffda4b606af7c240a023a63b
+  limite: 0.8                                  # Token F1 entre as duas perguntas, como em configs/montar/
+  referencias:                                 # pergunta nova quase igual a uma destas sai (nenhuma resposta da prova existe aqui)
+    - data/raw/test.csv
+    - data/processed/val_prova.jsonl
+    - data/processed/qa_train_prova.jsonl      # treino do EXP-004
+    - data/processed/qa_train_exp005.jsonl     # montado antes da v2: sem isto, o EXP-005 levaria vantagem na comparação
+fatos: data/interim/fatos/val-nucleo/qwen.jsonl
+alvos: data/interim/fatos/val-nucleo/alvos.jsonl
+por_fonte: 100
+saida: data/processed/val_prova_v2.jsonl
+excluir: []                                    # ids que a conferência à mão reprovar
+conferencia:                                   # folhas só com perguntas novas; acrescentar aqui o terceiro integrante
+  pessoas: [yago, felipe]
+  por_pessoa: 20
+  pasta: docs/val_prova_v2

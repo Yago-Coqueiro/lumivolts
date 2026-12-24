@@ -1,0 +1,17 @@
+# Cobertura da validação pelo treino (ADR-0008, docs/03-avaliacao.md). Sem GPU:
+#   python -m src.data.cobertura --config configs/cobertura.yaml [--limit 20]
+#   python -m src.data.cobertura --config configs/cobertura.yaml --preds outputs/eval-oficial/<rodada>/preds.jsonl --out reports/eval/cobertura-exp005
+catalogo: data/interim/catalogo.jsonl
+val: data/processed/val_prova.jsonl
+treino: data/processed/qa_train_exp005.jsonl
+out: reports/eval/cobertura
+# Limites ainda não calibrados: conferir à mão ~30 linhas do .jsonl na primeira rodada e ajustar.
+min_f1_resposta: 0.6                  # Token F1 entre a resposta do treino e a da validação, como na conferência dos fatos
+min_recall_pergunta: 0.5              # fração das palavras da pergunta do treino que estão na pergunta ou na evidência da validação
+limite_gemea: 0.8                     # como em configs/montar/
+pesos_publica:                        # quantas das 40 perguntas públicas são de cada tipo do catálogo (só contagem)
+  Resolução Normativa: 10
+  Resolução Homologatória: 5
+  Aviso de Consulta Pública: 4
+  Resolução Autorizativa: 1
+  normas_tecnicas: 20

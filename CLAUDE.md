@@ -98,7 +98,9 @@ uv sync                                   # ou: pip install -r requirements.txt
 
 # dados
 python -m src.data.extract   --config configs/data.yaml
-python -m src.data.make_qa   --config configs/data.yaml --limit 20
+python -m src.data.chunk     --config configs/data.yaml
+python -m src.data.make_qa   --config configs/qa.yaml piloto       # escolhe os 50 chunks do piloto (sem GPU)
+python -m src.data.make_qa   --config configs/qa.yaml gerar --gerador qwen3-8b --limit 20   # na VM; depois filtrar e conferir, com o mesmo --limit
 
 # treino
 python -m src.train.sft      --config configs/train/lora_bf16.yaml --limit 50

@@ -1,4 +1,5 @@
 import json
+import re
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -81,6 +82,52 @@ def test_montar_alvos_por_prioridade_e_sorteio():
     assert [a["doc_id"] for a in dois] == ["aneel:1", "aneel:1"] and len({a["id"] for a in dois}) == 2
     densos = F.montar_alvos(chunks, catalogo, {**P1, "fonte": "aneel", "chars_por_fato": 100}, CFG["alvos"], 42)
     assert {a["doc_id"] for a in densos} == {"aneel:1"} and {a["n"] for a in densos if a["modo"] == "trecho"} == {3}
+
+
+def test_recorte_por_tipo_e_secao():
+    ren, nd = {**DOC, "tipo": "Resolução Normativa"}, {**DOC, "doc_id": "cemig:1", "fonte": "cemig", "tipo": "normas_tecnicas"}
+    catalogo = {"aneel:1": ren, "cemig:1": nd, "aneel:2": {**DOC, "doc_id": "aneel:2", "tipo": "Portaria"}}
+    chunks = [_chunk(i, doc=d, fonte=d.split(":")[0]) for d in catalogo for i in range(3)]
+    chunks[4]["secao"], chunks[5]["secao"] = "3. DEFINIÇÕES", None
+    alvos = F.montar_alvos(chunks, catalogo, {**P1, "tipos": {"Resolução Normativa": None, "normas_tecnicas": "defini[cç]"}}, CFG["alvos"], 42)
+    assert sorted(a["id"] for a in alvos) == ["aneel:1#0", "aneel:1#1", "aneel:1#2", "aneel:1#geral", "cemig:1#1", "cemig:1#geral"]
+
+
+def test_nucleo_da_config_escolhe_as_secoes_que_a_prova_cobra():
+    secoes = CFG["conjuntos"]["nucleo"]["tipos"]["normas_tecnicas"]
+    assert all(re.search(secoes, s, re.IGNORECASE) for s in ("1 INTRODUÇÃO", "2. Terminologia", "1.1 Objetivos e Escopo", "3 DEFINIÇÕES"))
+    assert not any(re.search(secoes, s, re.IGNORECASE) for s in ("REFERÊNCIAS BIBLIOGRÁFICAS", "Tabela 4", "DESENHO 7 - POSTE"))
+    assert CFG["conjuntos"]["val-nucleo"]["tipos"] == CFG["conjuntos"]["nucleo"]["tipos"]
+
+
+def test_val_grandes_so_tem_documento_com_muitos_fatos(tmp_path):
+    def grava(nome, linhas):
+        (tmp_path / nome).write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in linhas), encoding="utf-8")
+        return str(tmp_path / nome)
+
+    docs = [{**DOC, "ato": "aneel:1"}, {**DOC, "doc_id": "aneel:2", "ato": "aneel:2"}]
+    fatos = grava("p1.jsonl", [{"doc_id": d} for d in ("aneel:1", "aneel:1", "aneel:2")])
+    cfg = {**CFG, "chunks": grava("ch.jsonl", [_chunk(i, doc=d) for d in ("aneel:1", "aneel:2") for i in range(2)]), "catalogo": grava("cat.jsonl", docs),
+           "conjuntos": {"g": {**CFG["conjuntos"]["val-grandes"], "cheios": {"minimo": 2, "fatos": [fatos]}}}}
+    alvos = F.carregar_alvos(cfg, "g", tmp_path / "g")
+    assert {a["doc_id"] for a in alvos} == {"aneel:1"} and all(a["id"].endswith("+g") for a in alvos)
+
+
+def test_segunda_passada_leva_os_fatos_que_ja_existem_e_tem_ids_proprios(tmp_path):
+    def grava(nome, linhas):
+        (tmp_path / nome).write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in linhas), encoding="utf-8")
+        return str(tmp_path / nome)
+
+    ja = {"alvo": "aneel:1#0", "resposta": "10 dias úteis", "perguntas": {"1": "Qual é o prazo da vistoria?"}}
+    cfg = {**CFG, "chunks": grava("ch.jsonl", [_chunk(0), _chunk(1)]), "catalogo": grava("cat.jsonl", [DOC]),
+           "conjuntos": {"n": {**P1, "gerais": False, "sufixo": "+n", "lacunas": [grava("p1.jsonl", [ja])]}}}
+    com, sem = sorted(F.carregar_alvos(cfg, "n", tmp_path / "n"), key=lambda a: a["id"])
+    assert (com["id"], sem["id"]) == ("aneel:1#0+n", "aneel:1#1+n")
+    assert "- Qual é o prazo da vistoria? → 10 dias úteis" in F.mensagens(com, cfg)[1]["content"]
+    assert "Já existem" not in F.mensagens(sem, cfg)[1]["content"]
+    cfg["conjuntos"]["n"]["lacunas"] = [str(tmp_path / "falta.jsonl")]
+    with pytest.raises(FileNotFoundError):  # sem a primeira passada, o Gemma repetiria os fatos dela
+        F.carregar_alvos(cfg, "n", tmp_path / "outro")
 
 
 # ---------- prompt e leitura ----------

@@ -109,21 +109,26 @@ def alvo_geral(doc: dict[str, Any], chunks: list[dict[str, Any]], maximo: int, c
 
 def montar_alvos(chunks: Iterable[dict[str, Any]], catalogo: dict[str, dict[str, Any]], conjunto: dict[str, Any],
                  cfg: dict[str, Any], seed: int) -> list[Alvo]:
-    """Alvos do conjunto em ordem aleatória (seed): um job cortado no meio ainda é uma amostra de todos os documentos."""
+    """Alvos do conjunto em ordem aleatória (seed): um job cortado no meio ainda é uma amostra de todos os documentos.
+
+    `tipos` no conjunto recorta por tipo do catálogo e, dentro do tipo, pela seção: {tipo: regex, ou vazio para tudo}."""
     cfg = {**cfg, "chars_por_fato": conjunto.get("chars_por_fato", cfg["chars_por_fato"])}
     por_doc: dict[str, list[dict[str, Any]]] = collections.defaultdict(list)
     for c in chunks:
         if conjunto.get("fonte") in (None, c["fonte"]):
             por_doc[c["doc_id"]].append(c)
-    rng, maximo = random.Random(seed), conjunto["max_fatos"]
+    rng, maximo, tipos = random.Random(seed), conjunto["max_fatos"], conjunto.get("tipos")
     trechos, gerais = [], []
     for doc_id, cs in por_doc.items():
         doc = catalogo[doc_id]
+        if tipos and doc["tipo"] not in tipos:
+            continue
+        secoes = re.compile((tipos[doc["tipo"]] if tipos else None) or "", re.IGNORECASE)
         cs.sort(key=lambda c: c["ordem"])
         if len(cs) >= 2:
             gerais.append(alvo_geral(doc, cs, maximo, cfg))
         for i, c in enumerate(cs):
-            if elegivel(c, cfg):
+            if elegivel(c, cfg) and secoes.search(c["secao"] or ""):
                 trechos.append(alvo_do_trecho(c, cs[i - 1] if i else None, doc, maximo, cfg))
     if conjunto.get("sorteio"):
         return sortear(trechos, gerais, conjunto, rng)
@@ -152,6 +157,20 @@ def sortear(trechos: list[Alvo], gerais: list[Alvo], conjunto: dict[str, Any], r
     return escolhidos
 
 
+def docs_cheios(fatos: Iterable[dict[str, Any]], catalogo: dict[str, dict[str, Any]], minimo: int) -> set[str]:
+    """Os documentos dos atos com pelo menos `minimo` fatos: é onde o EXP-005 mais confunde um fato com outro."""
+    n = collections.Counter(catalogo[f["doc_id"]]["ato"] for f in fatos)
+    return {d for d, doc in catalogo.items() if n[doc["ato"]] >= minimo}
+
+
+def com_lacunas(alvos: list[Alvo], fatos: Iterable[dict[str, Any]]) -> list[Alvo]:
+    """Segunda passada: cada alvo leva em `ja` os fatos que a primeira aprovou nele, para o gerador escrever só os outros."""
+    ja: dict[str, list[str]] = collections.defaultdict(list)
+    for f in fatos:
+        ja[f["alvo"]].append(f"- {next(iter(f['perguntas'].values()))} → {f['resposta']}")
+    return [{**a, "ja": "\n".join(ja[a["id"]])} for a in alvos]
+
+
 # ---------- geração ----------
 
 
@@ -162,8 +181,9 @@ def preencher(molde: str, alvo: Alvo, **extras: Any) -> str:
 
 
 def mensagens(alvo: Alvo, cfg: dict[str, Any]) -> list[dict[str, str]]:
+    pedido = cfg["prompt"][alvo["modo"]] + ("\n\n" + cfg["prompt"]["lacunas"] if alvo.get("ja") else "")
     return [{"role": "system", "content": cfg["prompt"]["system"].replace("{redacoes}", str(cfg["redacoes"]))},
-            {"role": "user", "content": preencher(cfg["prompt"][alvo["modo"]], alvo)}]
+            {"role": "user", "content": preencher(pedido, alvo)}]
 
 
 def _objeto(**campos: dict[str, Any]) -> dict[str, Any]:
@@ -503,8 +523,16 @@ def carregar_alvos(cfg: dict[str, Any], conjunto: str, pasta: Path) -> list[Alvo
     """Os alvos gravados do conjunto; na primeira vez, monta e grava (a lista não muda no meio de um job)."""
     arquivo = pasta / "alvos.jsonl"
     if not arquivo.exists():
-        catalogo = {d["doc_id"]: d for d in ler_parcial(Path(cfg["catalogo"]))}
-        gravar_jsonl(arquivo, montar_alvos(ler_parcial(Path(cfg["chunks"])), catalogo, cfg["conjuntos"][conjunto], cfg["alvos"], cfg["seed"]))
+        catalogo, cj = {d["doc_id"]: d for d in ler_parcial(Path(cfg["catalogo"]))}, cfg["conjuntos"][conjunto]
+        chunks = ler_parcial(Path(cfg["chunks"]))
+        if cheios := cj.get("cheios"):
+            docs = docs_cheios((f for a in cheios["fatos"] for f in ler_parcial(Path(a))), catalogo, cheios["minimo"])
+            chunks = [c for c in chunks if c["doc_id"] in docs]
+        alvos = montar_alvos(chunks, catalogo, cj, cfg["alvos"], cfg["seed"])
+        if lacunas := cj.get("lacunas"):
+            alvos = com_lacunas(alvos, [f for a in lacunas for f in ler_parcial(Path(a))])
+        # o id do fato sai do id do alvo: sem o sufixo, a segunda passada repetiria os ids da primeira no mesmo trecho
+        gravar_jsonl(arquivo, [{**a, "id": a["id"] + cj.get("sufixo", "")} for a in alvos])
     return list(ler_parcial(arquivo))
 
 
@@ -513,7 +541,7 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("etapa", choices=["alvos", "prompt", "importar", "gerar", "filtrar", "conferir", "rodar", "amostra"])
     p.add_argument("--config", type=Path, default=Path("configs/fatos.yaml"))
-    p.add_argument("--conjunto", required=True, help="nome em conjuntos: piloto, p1-aneel, p1-cemig, p2, p3, val")
+    p.add_argument("--conjunto", required=True, help="nome em conjuntos: piloto, p1-aneel, p1-cemig, p2, p3, val, nucleo, val-nucleo, val-grandes")
     p.add_argument("--gerador", help="nome em geradores")
     p.add_argument("--limit", type=int, help="só os N primeiros alvos (teste pequeno, em pasta própria)")
     p.add_argument("--n", type=int, default=50, help="fatos da amostra")

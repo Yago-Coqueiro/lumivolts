@@ -93,6 +93,17 @@ def test_pares_por_construcao_da_aneel():
     assert perguntas[0] == "Em que data a Tomada de Subsídios ANEEL nº 24/2026 foi publicada no Diário Oficial da União?"
 
 
+def test_titulo_de_tabela_vira_par_so_quando_a_config_pede():
+    texto = "TABELA 7 - ENCARGO DE CONEXÃO (EDP SP).\nTUSD | 1,0\nTABELA 8 – FATOR (art. 109 da REN nº 1.000/2021) (EDP SP)\nconforme a Tabela 9 - do anexo"
+    d = ato(texto=texto)
+    com = {f["id"]: f for f in fatos_por_construcao([d], CAT, {**CFG["construcao"], "tabelas": [d["tipo"]]}) if "tabela" in f["id"]}
+    assert {k: f["resposta"] for k, f in com.items()} == {
+        "aneel:1~tabela7": "ENCARGO DE CONEXÃO", "aneel:1~tabela8": "FATOR (art. 109 da REN nº 1.000/2021)"}
+    perguntas = [r["pergunta"] for r in redigir(com["aneel:1~tabela7"], CAT["aneel:1"], 2, CFG, random.Random(0))]
+    assert perguntas[0] == "De que trata a Tabela 7 da Tomada de Subsídios ANEEL nº 24/2026?"
+    assert not any("tabela" in f["id"] for f in fatos_por_construcao([d], CAT, CFG["construcao"]))  # a config do EXP-004 e do EXP-005
+
+
 def test_pergunta_da_data_nao_entrega_a_resposta():
     fatos = {f["origem"]: f for f in fatos_por_construcao([ato()], CAT, CFG["construcao"])}
     for r in redigir(fatos["construcao/data"], CAT["aneel:1"], 3, CFG, random.Random(0)):

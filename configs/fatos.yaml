@@ -76,6 +76,38 @@ conjuntos:
     sorteio: {aneel/1: 90, cemig/1: 90}
     trechos_por_documento: 4
     gerais: 40
+  # O que a prova pública mais cobra (ADR-0008): 19 das 20 perguntas da ANEEL são de REN, REH e consulta pública, e as de ND
+  # pedem escopo, definição e responsável. Segunda passada: só rodar depois de p1-aneel e p1-cemig terminarem na VM, porque
+  # os fatos já aprovados entram no prompt para o Gemma escrever os que faltam (alvos.jsonl é gravado uma vez só).
+  nucleo:
+    prioridades: [1]
+    max_fatos: 6
+    gerais: true
+    sufixo: "+n"                              # ids próprios: os trechos são os mesmos da primeira passada
+    lacunas: [data/interim/fatos/p1-aneel/gemma.jsonl, data/interim/fatos/p1-cemig/gemma.jsonl]
+    tipos: &nucleo                            # tipo do catálogo: regex da seção; vazio = o documento inteiro
+      Resolução Normativa:
+      anexo (Resolução Normativa):            # só os anexos técnicos têm prioridade 1; votos ficam de fora
+      Resolução Homologatória:
+      Aviso de Consulta Pública:
+      normas_tecnicas: >-
+        objetiv|escopo|campo de aplica|aplica[cç][aã]o|defini[cç]|terminolog|introdu|generalidad|disposi[cç][oõ]es gerais|considera[cç][oõ]es gerais|responsab
+  val-nucleo:                                 # parte nova da val_prova v2 (configs/val_prova_v2.yaml), com o Qwen
+    max_fatos: 4
+    redacoes: 1
+    sufixo: "+n"
+    tipos: *nucleo
+    sorteio: {aneel/1: 70, cemig/1: 90}       # na ANEEL são quase todos os trechos do núcleo
+    trechos_por_documento: 20
+    gerais: 20
+  val-grandes:                                # validação só dos documentos grandes (configs/val_grandes.yaml), com o Qwen
+    max_fatos: 4
+    redacoes: 1
+    sufixo: "+g"
+    cheios: {minimo: 100, fatos: [data/interim/fatos/p1-aneel/gemma.jsonl, data/interim/fatos/p1-cemig/gemma.jsonl]}
+    sorteio: {aneel/1: 45, cemig/1: 145}      # 3 documentos grandes na ANEEL e 29 na CEMIG
+    trechos_por_documento: 15
+    gerais: 20
 
 importar:                                     # pares que já existem e passam só pela conferência
   antigos: data/processed/qa_train_prova.jsonl
@@ -143,6 +175,11 @@ prompt:
     >>>
 
     Escreva até {n} fatos gerais do documento: objetivo, escopo, a quem se aplica, o que ele estabelece, aprova, altera ou revoga, quando entra em vigor e o que trata cada tabela ou anexo. A evidência pode ser o título de uma seção ou de uma tabela.
+  lacunas: |-
+    Já existem estes fatos (pergunta → resposta):
+    {ja}
+
+    Não os repita, nem com outras palavras. Escreva só fatos que faltam nessa lista. Se não faltar nenhum que valha a pena, devolva a lista vazia.
 
 filtros:
   max_palavras_resposta: 35

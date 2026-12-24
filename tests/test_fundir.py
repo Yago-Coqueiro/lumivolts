@@ -79,3 +79,20 @@ def test_blocos_do_lumi():
     seq = F.blocos({"hybrid_override_pattern": "M-M-M-MM-M-M*-M-M*-M-M-M*-M-M-MM*-MMM-M-M-"})
     assert len(seq) == 42 and (seq.count("mamba2"), seq.count("mlp"), seq.count("atencao")) == (21, 17, 4)
     assert F.modulo_de("backbone.layers.3.mixer.in_proj.weight", [(r"backbone\.", "model.")]) == "model.layers.3.mixer.in_proj"
+
+
+def test_codigo_publicado_nao_reinicializa_peso_carregado(tmp_path):
+    arq = tmp_path / "modeling_nemotron_h.py"
+    arq.write_text("import torch\n\n\nclass M:\n" + F.INICIO_PESOS + "        torch.nn.init.zeros_(module.weight)\n", encoding="utf-8")
+    F.proteger_carga(arq)
+    escopo = {}
+    exec(arq.read_text(encoding="utf-8"), escopo)  # noqa: S102
+    lido, novo = torch.nn.Linear(2, 2, bias=False), torch.nn.Linear(2, 2, bias=False)
+    lido.weight._is_hf_initialized = True
+    for m in (lido, novo):
+        torch.nn.init.ones_(m.weight)
+        escopo["M"]()._init_weights(m)
+    assert lido.weight.sum() == 4 and novo.weight.sum() == 0
+    arq.write_text("x = 1\n", encoding="utf-8")
+    with pytest.raises(RuntimeError):  # código do Lumi diferente do que conhecemos: parar, não publicar
+        F.proteger_carga(arq)

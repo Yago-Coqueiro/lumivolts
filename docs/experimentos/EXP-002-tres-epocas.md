@@ -72,6 +72,8 @@ Loss por época:
 - **Contra o EXP-001, empate técnico na `qa_val`:** +0,014, intervalo de −0,007 a +0,035, com 10% menos pares de treino. O modelo não regrediu, mas 3 épocas sozinhas não são o salto de que precisamos.
 - **A loss de validação engana.** Ela tem o mínimo no passo 800 (1,718) e sobe na 3ª época (1,862), enquanto o F1 continua melhorando. A loss pune a resposta errada dada com confiança; o F1 só olha a resposta final. O número de épocas deve ser escolhido pelo F1.
 - **O teto está longe.** Mesmo em documentos vistos, só 50 de 423 respostas ficam certas (F1 ≥ 0,8) e 159 zeram.
+- A `qa_val_vistos` mede "visto" por documento: 94 dos 423 pares (22%) não têm outro par do mesmo chunk no treino, então o 0,2885 subestima quanto o modelo guarda dos fatos cobertos pelo treino.
+- **Mais épocas:** o treino com 5 épocas está em [`EXP-006`](EXP-006-cinco-epocas.md). A 4ª ganha da 3ª daqui nos documentos novos, e a 5ª não acrescenta nada.
 
 ## Erros por tipo (`src/eval/erros.py`)
 

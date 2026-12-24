@@ -8,6 +8,7 @@
 # Fim de cada job: reports/fila/<nome>.ok, ou <nome>.erro com o código (a fila segue para o próximo).
 # O time divide a mesma máquina: antes de cada job, a fila espera quem estiver usando a GPU a partir de outra pasta,
 # e deixa em ~/GPU_EM_USO.txt o que ela está rodando.
+# Com DEPOIS=../lumi-yago, ela só começa quando a fila daquela pasta não tiver mais nenhum job pendente.
 # O servidor desliga às 00:00 e às 12:00: religue e rode o comando de cima. Job com .ok é pulado; o que caiu no
 # meio roda de novo, e por isso todo comando da fila precisa saber retomar. Para repetir um .erro, apague o arquivo.
 set -uo pipefail
@@ -56,6 +57,11 @@ esperar_a_gpu() {
   done
 }
 
+if [ -n "${DEPOIS:-}" ]; then
+  [ -e "$DEPOIS/$FILA" ] || { diz "não achei $DEPOIS/$FILA"; exit 4; }
+  diz "espero a fila de $DEPOIS terminar"
+  while (cd "$DEPOIS" && LOG=/dev/null && proximo > /dev/null); do sleep "${ESPERA:-60}"; done
+fi
 diz "fila começou"
 trap 'rm -f "$AVISO"' EXIT
 while job="$(proximo)"; do

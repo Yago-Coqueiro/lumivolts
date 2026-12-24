@@ -6,7 +6,8 @@
 O modelo não é carregado: o safetensors original é copiado tensor a tensor, no mesmo cabeçalho e na mesma ordem, e só
 os pesos que o LoRA treinou são recalculados (peso + escala x B·A, em float32, arredondado uma vez para o tipo original).
 Assim o arquivo entregue tem a estrutura exata do Lumi, os pesos não treinados ficam idênticos byte a byte, e a RAM usada
-é a do maior tensor. Junto vai o manifesto de arquitetura. Tokenizer, template e código do modelo são cópias.
+é a do maior tensor. Junto vai o manifesto de arquitetura. Tokenizer e template são cópias; o código do modelo ganha só a
+proteção da carga (proteger_carga).
 """
 
 from __future__ import annotations
@@ -30,6 +31,10 @@ PREFIXO_PEFT = "base_model.model."
 FAMILIAS = {"M": "mamba2", "-": "mlp", "*": "atencao"}  # hybrid_override_pattern do Lumi, um caractere por bloco
 PEDACO = 64 * 1024 * 1024
 FORA = {"README.md", ".gitattributes"}  # o model card é nosso
+INICIO_PESOS = '    def _init_weights(self, module):\n        """Initialize the weights."""\n'
+GUARDA = """        if any(getattr(p, "_is_hf_initialized", False) for p in module.parameters()):
+            return  # LumiVolts: peso lido do checkpoint, não reinicializar
+"""
 SEM_SUPORTE = {"use_dora": False, "use_rslora": False, "fan_in_fan_out": False, "bias": "none", "modules_to_save": None}
 
 
@@ -110,14 +115,26 @@ def sha256(caminho: Path) -> str:
     return h.hexdigest()
 
 
+def proteger_carga(arq: Path) -> None:
+    """Em versões como a 5.3.0, a 5.5.0 e a 5.8.1 do transformers, com trust_remote_code, o código do Lumi sorteia de novo pesos que já vieram do arquivo:
+    dt_bias vira aleatório e out_proj é dividido por raiz(42), sem aviso. A guarda pula o módulo já carregado."""
+    codigo = arq.read_text(encoding="utf-8")
+    if codigo.count(INICIO_PESOS) != 1:
+        raise RuntimeError(f"{arq.name} mudou: não achei onde proteger a carga dos pesos")
+    arq.write_text(codigo.replace(INICIO_PESOS, INICIO_PESOS + GUARDA), encoding="utf-8", newline="\n")
+
+
 def copiar_o_resto(snap: Path, destino: Path, pesos: set[str], parada: list[int] | None) -> list[str]:
-    """Tokenizer, template, config e código, sem mudar nada; só o generation_config ganha os dois tokens de fim."""
+    """Tokenizer, template e config, sem mudar nada. O generation_config ganha os dois tokens de fim, e o código do
+    modelo, a proteção da carga."""
     copiados = []
     for arq in sorted(snap.iterdir()):
         if arq.is_dir() or arq.name in pesos or arq.name in FORA:
             continue
         shutil.copyfile(arq, destino / arq.name)
         copiados.append(arq.name)
+    if (modelagem := destino / "modeling_nemotron_h.py").exists():
+        proteger_carga(modelagem)
     gc = destino / "generation_config.json"
     if parada and gc.exists():
         dados = json.loads(gc.read_text(encoding="utf-8"))
@@ -137,7 +154,9 @@ def manifesto(base: dict[str, Any], cfg_modelo: dict[str, Any], cfg_adapter: dic
         "base": base,
         "arquitetura": {"classe": cfg_modelo.get("architectures"), "blocos": len(seq), "sequencia": seq,
                         "por_familia": {f: seq.count(f) for f in FAMILIAS.values() if f in seq},
-                        "blocos_preservados": len(seq), "retencao": "100%", "mudancas_estruturais": []},
+                        "blocos_preservados": len(seq), "retencao": "100%", "mudancas_estruturais": [],
+                        "codigo": "modeling_nemotron_h.py do Lumi, com duas linhas em _init_weights que impedem o transformers (5.3.0, 5.5.0, 5.8.1) "
+                                  "de sortear de novo pesos já lidos do arquivo"},
         "pesos": {"inicializacao": "Todos os pesos partem do Lumi-4B. O treino ajustou só um LoRA, somado aos pesos no fim.",
                   "tensores_ajustados": len(somados), "tensores_identicos_ao_original": copiados, "modulos_ajustados": somados,
                   "sha256": pesos_sha},
