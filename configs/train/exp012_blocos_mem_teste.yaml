@@ -1,0 +1,47 @@
+# Teste de memória do EXP-012 (24/12): a config real com 30 passos e output_dir próprio, nos dados inteiros, para o
+# lote mais longo vir primeiro. Na VM: AMBIENTE=kernels CONFIG=configs/train/exp012_blocos_mem_teste.yaml bash scripts/train/sft_vm.sh
+# EXP-012 (MVP 7.6 Etapa D): a receita do EXP-005 com 4 blocos MLP novos (src/model/expandir.py, como no LLaMA Pro).
+# Os 42 blocos da base ficam (retenção 42/42); cada bloco novo entra logo depois de um MLP da base, como cópia dele com
+# o down_proj zerado, e treina por inteiro (up_proj e down_proj). O resto treina com o mesmo LoRA r=16 do EXP-005.
+# A única diferença para o EXP-005 é a arquitetura: mesmos dados, épocas e lr.
+# Na VM: AMBIENTE=kernels CONFIG=configs/train/exp012_blocos.yaml RESUME=1 bash scripts/train/sft_vm.sh
+infer_config: configs/infer_oficial.yaml   # modelo, revisão, dtype e o prompt "oficial" (só a pergunta)
+prompt: oficial
+seed: 42
+device: cuda
+output_dir: outputs/exp-012-mem-teste
+
+blocos_novos:
+  n: 4                               # 4 dos 17 MLPs da base, espalhados pela profundidade; +315 M parâmetros treinados por inteiro
+
+lora:                                # igual ao EXP-002 e ao EXP-004
+  r: 16
+  alpha: 32
+  dropout: 0.05
+  target_modules: [q_proj, k_proj, v_proj, o_proj, in_proj, up_proj, down_proj]
+
+train:
+  lr: 2.0e-4
+  epochs: 4                          # como no EXP-004: a memória sobe até a 4ª época (0,50 · 0,78 · 0,92 · 0,97) e os vistos não pioram
+  max_steps: 30                      # teste de memória: o 1º lote é o mais longo (agrupado por tamanho)
+  # Lote efetivo 8, como no EXP-005, agrupado por tamanho, sem checkpointing. Aqui é 4 x 2 e não 8 x 1: com os 4 blocos
+  # inteiros em float32 (+5 GB de pesos, gradientes e Adam), o lote mais longo de 8 estourou os 26 GB no 1º passo (24/12).
+  # Uma pergunta por linha (train.linhas fica em 1, ADR-0007).
+  batch_size: 4
+  grad_accum: 2
+  agrupar_por_tamanho: true
+  max_seq_len: 1024
+  warmup_ratio: 0.03
+  scheduler: cosine
+  gradient_checkpointing: false
+  chunk_size: 64                     # mesma conta da Mamba em pedaços menores (velocidade_venv.json)
+  fim: ["<|im_end|>", "</s>"]        # serve para o avaliador que para em qualquer um dos dois
+  logging_steps: 5
+  save_steps: 1000
+  save_total_limit: 2
+  eval_steps: epoca                 # uma avaliação no fim de cada época, qualquer que seja o tamanho dos dados
+  salvar_por_epoca: false
+
+data:
+  train: data/processed/qa_train_exp005.jsonl        # saída do montar: prioridade 1 + fatos antigos + construção
+  val: data/processed/val_prova.jsonl                # a régua que decide (03-avaliacao.md)

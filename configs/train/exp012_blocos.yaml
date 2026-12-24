@@ -22,10 +22,11 @@ train:
   lr: 2.0e-4
   epochs: 4                          # como no EXP-004: a memória sobe até a 4ª época (0,50 · 0,78 · 0,92 · 0,97) e os vistos não pioram
   max_steps: -1
-  # Lote efetivo 8, como no EXP-002 e no EXP-004, com os kernels: 8 x 1 agrupado por tamanho, sem checkpointing.
+  # Lote efetivo 8, como no EXP-005, agrupado por tamanho, sem checkpointing. Aqui é 4 x 2 e não 8 x 1: com os 4 blocos
+  # inteiros em float32 (+5 GB de pesos, gradientes e Adam), o lote mais longo de 8 estourou os 26 GB no 1º passo (24/12).
   # Uma pergunta por linha (train.linhas fica em 1, ADR-0007).
-  batch_size: 8
-  grad_accum: 1
+  batch_size: 4
+  grad_accum: 2
   agrupar_por_tamanho: true
   max_seq_len: 1024
   warmup_ratio: 0.03

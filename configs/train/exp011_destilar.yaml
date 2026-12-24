@@ -25,7 +25,8 @@ destilar:
   warmup_ratio: 0.03
   epocas: 1
   batch_size: 8
+  lote_professor: 1             # o professor lê um trecho por vez e guarda só as linhas da resposta (lote de 8 estourou os 26 GB em 24/12)
   max_grad_norm: 1.0
   log_cada: 20
-  salvar_cada: 500
+  salvar_cada: 200              # ~10 min entre checkpoints, para retomar com --resume
   chunk_size: 64

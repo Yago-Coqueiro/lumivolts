@@ -39,6 +39,25 @@ def test_perda_sem_diferenca_entre_professor_e_aluno_tem_kl_zero():
         D.perda(lg, y, prof, torch.tensor([[-100, 4, 3, 1]]), torch.tensor([False, True]), peso_ce=0.5)
 
 
+def test_perda_com_as_linhas_do_professor_igual_a_com_os_logits_inteiros():
+    """O treino passa só as linhas da resposta de cada exemplo do professor (um por vez), concatenadas na ordem do
+    lote: a perda tem de ser a mesma que com o lote inteiro de logits do professor."""
+    torch = pytest.importorskip("torch")
+    torch.manual_seed(1)
+    la = torch.randn(3, 5, 7)
+    ya = torch.tensor([[-100, -100, 3, 1, 2], [-100, 2, 5, -100, -100], [-100, -100, -100, 6, 4]])
+    tem = torch.tensor([True, False, True])
+    # professor com prompts mais longos (o trecho) e padding à direita diferente, só para o 1º e o 3º exemplos
+    yp = torch.tensor([[-100, -100, -100, -100, 3, 1, 2, -100], [-100, -100, -100, -100, -100, -100, 6, 4]])
+    lp = torch.randn(2, 8, 7)
+    ref = D.perda(la, ya, lp, yp, tem, peso_ce=0.5)
+    linhas = torch.cat([D.respostas(lp[i: i + 1], yp[i: i + 1]) for i in range(2)])
+    novo = D.perda(la, ya, None, None, tem, peso_ce=0.5, resp_prof=linhas)
+    assert linhas.shape == (5, 7)
+    for a, b in zip(ref, novo):
+        assert float(a) == pytest.approx(float(b), abs=1e-6)
+
+
 def test_exemplo_tem_a_mesma_resposta_para_professor_e_aluno(modelo_mini):
     pytest.importorskip("transformers")
     from transformers import AutoTokenizer

@@ -69,19 +69,27 @@ def com_trechos(pares: list[dict[str, Any]], alvos: dict[str, dict[str, Any]]) -
     return saida
 
 
+def respostas(logits: Any, labels: Any) -> Any:
+    """As linhas de logits que preveem os tokens da resposta (posição t com labels[t+1] != IGNORAR), em ordem."""
+    return logits[:, :-1][labels[:, 1:] != IGNORAR]
+
+
 def perda(logits_aluno: Any, labels_aluno: Any, logits_prof: Any | None, labels_prof: Any | None, tem_prof: Any,
-          peso_ce: float, temperatura: float = 1.0) -> tuple[Any, Any, Any]:
-    """(total, kl, ce). tem_prof[b] diz se o exemplo b do lote do aluno tem professor (na mesma ordem do lote dele)."""
+          peso_ce: float, temperatura: float = 1.0, resp_prof: Any | None = None) -> tuple[Any, Any, Any]:
+    """(total, kl, ce). tem_prof[b] diz se o exemplo b do lote do aluno tem professor (na mesma ordem do lote dele).
+    resp_prof: as linhas do professor já escolhidas por respostas(), no lugar de logits_prof e labels_prof; assim o
+    treino não guarda os logits do trecho inteiro (vocabulário de 131 mil × ~1.700 posições por exemplo)."""
     import torch
     la, ya = logits_aluno[:, :-1].float(), labels_aluno[:, 1:]
     m = ya != IGNORAR
     logp_a = torch.log_softmax(la[m], dim=-1)
     ce = -logp_a.gather(-1, ya[m].unsqueeze(-1)).mean()
     kl = torch.zeros((), device=ce.device)
-    if logits_prof is not None and bool(tem_prof.any()):
+    if resp_prof is None and logits_prof is not None:
+        resp_prof = respostas(logits_prof, labels_prof)
+    if resp_prof is not None and bool(tem_prof.any()):
         mk = m & tem_prof.to(m.device).unsqueeze(1)
-        lp, yp = logits_prof[:, :-1].float(), labels_prof[:, 1:]
-        sel_p = lp[yp != IGNORAR]
+        sel_p = resp_prof.float()
         sel_a = la[mk]
         if sel_p.shape != sel_a.shape:
             raise RuntimeError(f"tokens da resposta não casam: professor {tuple(sel_p.shape)}, aluno {tuple(sel_a.shape)}")
@@ -194,16 +202,25 @@ def main(argv: list[str] | None = None) -> int:
             lote = [exemplos[i] for i in ordem[passo * lote_n: (passo + 1) * lote_n]]
             ba = juntar([e["aluno"] for e in lote], pad_id)
             tem = torch.tensor([e["professor"] is not None for e in lote])
-            lp, yp = None, None
+            resp_p = None
             if bool(tem.any()):
-                bp = juntar([e["professor"] for e in lote if e["professor"] is not None], pad_id)
+                # o professor lê o trecho (até ~1.700 tokens) em lotes pequenos, e de cada um fica só a linha de cada
+                # token da resposta: os logits do trecho inteiro, em lote de 8, estouraram os 26 GB da GPU (24/12)
+                profs = [e["professor"] for e in lote if e["professor"] is not None]
+                n_p = d.get("lote_professor", 1)
+                partes = []
                 model.set_adapter("professor")
                 with torch.no_grad():
-                    lp = model(input_ids=bp["input_ids"].to(device), attention_mask=bp["attention_mask"].to(device)).logits
-                yp = bp["labels"].to(device)
+                    for i in range(0, len(profs), n_p):
+                        bp = juntar(profs[i: i + n_p], pad_id)
+                        lg = model(input_ids=bp["input_ids"].to(device), attention_mask=bp["attention_mask"].to(device)).logits
+                        partes.append(respostas(lg, bp["labels"].to(device)))
+                        del lg
+                resp_p = torch.cat(partes)
                 model.set_adapter("default")
             la = model(input_ids=ba["input_ids"].to(device), attention_mask=ba["attention_mask"].to(device)).logits
-            total_p, kl, ce = perda(la, ba["labels"].to(device), lp, yp, tem, d["peso_ce"], d.get("temperatura", 1.0))
+            total_p, kl, ce = perda(la, ba["labels"].to(device), None, None, tem, d["peso_ce"], d.get("temperatura", 1.0),
+                                    resp_prof=resp_p)
             total_p.backward()
             torch.nn.utils.clip_grad_norm_(treinaveis, d["max_grad_norm"])
             opt.step()
