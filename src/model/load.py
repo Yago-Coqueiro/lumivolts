@@ -129,14 +129,24 @@ def mudar_chunk(model: Any, chunk_size: int) -> int:
 
 
 def carregar(snap: Path, device: str = "cuda", dtype: str = "bfloat16",
-             chunk_size: int | None = None) -> tuple[Any, Any, dict[str, Any]]:
-    """(modelo em eval, tokenizer, info). Falha se algum peso ficar sem valor ou divergir do safe_open."""
+             chunk_size: int | None = None, expansao: list[int] | None = None) -> tuple[Any, Any, dict[str, Any]]:
+    """(modelo em eval, tokenizer, info). Falha se algum peso ficar sem valor ou divergir do safe_open.
+
+    `expansao`: blocos MLP da base depois dos quais entra um bloco novo (src/model/expandir.py). Os pesos da base
+    vão para as posições novas, e cada bloco novo começa como cópia do anterior, com o down_proj zerado."""
     import torch
     import transformers
     from safetensors import safe_open
 
     cfg_json = json.loads((snap / "config.json").read_text())
     cfg = transformers.AutoConfig.from_pretrained(snap)
+    novos: dict[int, int] = {}
+    regras_extra: list[tuple[str, Any]] = []
+    if expansao:
+        from src.model.expandir import expandir_tipos, regra_de_camadas
+        tipos, posicao, novos = expandir_tipos(list(cfg.layers_block_type), list(expansao))
+        cfg.layers_block_type = tipos
+        regras_extra = [regra_de_camadas(posicao)]
     with torch.device(device):
         model = transformers.AutoModelForCausalLM.from_config(cfg, dtype=getattr(torch, dtype))
     with contextlib.suppress(OSError):
@@ -144,11 +154,14 @@ def carregar(snap: Path, device: str = "cuda", dtype: str = "bfloat16",
     por_arq = arquivos_de_pesos(snap)
     cabs = {arq: ler_cabecalho(snap / arq) for arq in por_arq}
     ckpt = {k: cabs[a][k][1] for a, ks in por_arq.items() for k in (ks or cabs[a])}
-    regras = regras_de_renomear(cfg_json.get("model_type"))
+    regras = regras_de_renomear(cfg_json.get("model_type")) + regras_extra
     ignorar = list(getattr(model, "_keys_to_ignore_on_load_unexpected", None) or [])
     mapa, sobrando, faltando, ignoradas = casar_chaves(ckpt, _shapes(model), ignorar, regras)
     pode_faltar = [re.compile(x) for x in getattr(model, "_keys_to_ignore_on_load_missing", None) or []]
     faltando = [k for k in faltando if not any(x.search(k) for x in pode_faltar)]
+    if novos:  # os blocos novos não estão no checkpoint: são copiados do vizinho depois da carga
+        bloco_novo = re.compile(r"layers\.(" + "|".join(map(str, novos)) + r")\.")
+        faltando = [k for k in faltando if not bloco_novo.search(k)]
     if faltando:
         raise RuntimeError(f"{len(faltando)} pesos do modelo sem chave no checkpoint (ex.: {faltando[0]})")
     destinos = {**dict(model.named_parameters()), **dict(model.named_buffers())}
@@ -180,10 +193,15 @@ def carregar(snap: Path, device: str = "cuda", dtype: str = "bfloat16",
             ref = f.get_tensor(k)
         if not torch.equal(ref, destinos[mapa[k]].detach().to("cpu", dtype=ref.dtype)):
             raise RuntimeError(f"peso {k} lido por pread diferente do safe_open")
+    if novos:
+        from src.model.expandir import iniciar_novos
+        iniciar_novos(model, novos)
     tok = transformers.AutoTokenizer.from_pretrained(snap)
     info = {"casadas": len(mapa), "ignoradas": ignoradas, "sobrando": len(sobrando), "buffer_gb": round(maior / 2**30, 2),
             "torch": torch.__version__, "transformers": transformers.__version__,
             "kernels_mamba": importlib.util.find_spec("mamba_ssm") is not None}
+    if novos:
+        info["blocos_novos"] = sorted(novos)
     if chunk_size:
         info["chunk_size"] = f"{chunk_size} em {mudar_chunk(model, chunk_size)} camadas"
     log.info("Lumi carregado por pread: %s", info)

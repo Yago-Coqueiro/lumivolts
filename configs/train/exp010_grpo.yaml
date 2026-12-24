@@ -1,0 +1,29 @@
+# EXP-010: reforço (GRPO) com o Token F1 como recompensa, a partir do adapter do EXP-005 (MVP 7.6, src/train/grpo.py).
+#   AMBIENTE=kernels bash scripts/vm/py_vm.sh -m src.train.grpo --config configs/train/exp010_grpo.yaml --limit 20 --output-dir outputs/exp-010-teste
+#   AMBIENTE=kernels TIMEOUT=10800 bash scripts/vm/py_vm.sh -m src.train.grpo --config configs/train/exp010_grpo.yaml --resume
+infer_config: configs/infer_oficial.yaml   # o mesmo prompt da prova: só a pergunta
+prompt: oficial
+seed: 42
+device: cuda
+adapter_inicial: outputs/exp-005/epoca-4  # treinado de novo; o resultado continua sendo um adapter só
+output_dir: outputs/exp-010
+data:
+  train: data/processed/outras_palavras_treino.jsonl   # perguntas com outras palavras de fatos do treino (fora as 300 do pré-teste)
+grpo:
+  max_perguntas: 2000     # uma por fato antes de repetir fato
+  amostras: 8             # G
+  temperatura: 1.0
+  max_tokens: 64          # as respostas têm ~10 tokens; resposta sem fim até aqui vale sem_fim_vale
+  sem_fim_vale: 0.0
+  normalizar_std: false   # vantagem = recompensa − média do grupo (Dr. GRPO)
+  perguntas_por_passo: 8  # 64 respostas por atualização
+  lr: 1.0e-5
+  max_grad_norm: 1.0
+  fim_ancora: "</s>"      # mantém o fim duplo <|im_end|></s> do EXP-005
+  peso_ancora: 1.0
+  salvar_cada: 50
+  chunk_size: 64          # mesma conta, mais rápido no treino (docs/04-treino.md)
+lora:                     # só se adapter_inicial for null (teste); com o EXP-005, vale a config dele
+  r: 16
+  alpha: 32
+  target_modules: [q_proj, k_proj, v_proj, o_proj, in_proj, up_proj, down_proj]

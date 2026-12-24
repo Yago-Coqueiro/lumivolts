@@ -93,6 +93,28 @@ def criar(destino: Path, seed: int = 42) -> Path:
     return destino
 
 
+def criar_nemotron(destino: Path, padrao: str = "M-M*-M-", seed: int = 42) -> Path:
+    """Como `criar`, mas com a arquitetura do Lumi (NemotronH: Mamba, MLP e atenção pelo padrão). Para os testes de
+    blocos novos (src/model/expandir.py), que dependem dos nomes das camadas do Lumi."""
+    import torch
+    from transformers import GenerationConfig, NemotronHConfig, NemotronHForCausalLM
+
+    destino.mkdir(parents=True, exist_ok=True)
+    vocab = criar_tokenizer(destino)
+    torch.manual_seed(seed)
+    cfg = NemotronHConfig(vocab_size=vocab, hidden_size=32, intermediate_size=64, num_attention_heads=4,
+                          num_key_value_heads=2, head_dim=8, mamba_num_heads=4, mamba_head_dim=16, n_groups=2,
+                          ssm_state_size=8, conv_kernel=4, expand=2, chunk_size=8, hybrid_override_pattern=padrao,
+                          bos_token_id=1, eos_token_id=2, pad_token_id=3, tie_word_embeddings=False)
+    model = NemotronHForCausalLM(cfg).to(torch.bfloat16)
+    with torch.no_grad():  # pesos aleatórios de verdade: o init zera alguns, e o teste de identidade não provaria nada
+        for p in model.parameters():
+            p.normal_(0, 0.2)
+    model.save_pretrained(destino, safe_serialization=True)
+    GenerationConfig(bos_token_id=1, eos_token_id=2, pad_token_id=3).save_pretrained(destino)
+    return destino
+
+
 def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(
         level=logging.INFO,

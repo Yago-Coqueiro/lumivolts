@@ -1,0 +1,31 @@
+# EXP-011: destilação com o trecho, a partir do adapter do EXP-005 (MVP 7.6, src/train/destilar.py).
+# O professor é o EXP-005 com o trecho do documento antes da pergunta; o aluno é o EXP-005 só com a pergunta.
+#   AMBIENTE=kernels bash scripts/vm/py_vm.sh -m src.train.destilar --config configs/train/exp011_destilar.yaml --limit 20 --output-dir outputs/exp-011-teste
+#   AMBIENTE=kernels TIMEOUT=7200 bash scripts/vm/py_vm.sh -m src.train.destilar --config configs/train/exp011_destilar.yaml --resume
+infer_config: configs/infer_oficial.yaml
+prompt: oficial
+seed: 42
+device: cuda
+adapter_inicial: outputs/exp-005/epoca-4
+output_dir: outputs/exp-011
+data:
+  train:
+    - arquivo: data/processed/outras_palavras_treino.jsonl   # as mesmas perguntas do EXP-010 (o trecho já vem no par)
+    - arquivo: data/processed/qa_train_exp005.jsonl          # o treino do EXP-005, para não esquecer
+      maximo: 10000
+  alvos: [data/interim/fatos/p1-aneel/alvos.jsonl, data/interim/fatos/p1-cemig/alvos.jsonl]   # trecho pelo chunk_id
+destilar:
+  prompt_trecho: "Trecho de {nome}:\n{trecho}\n\nPergunta: {question}"   # o mesmo do pré-teste (configs/folga.yaml)
+  max_trecho_chars: 3000
+  max_seq_len: 1024
+  fim: ["<|im_end|>", "</s>"]   # o fim duplo do EXP-005
+  peso_ce: 0.5
+  temperatura: 1.0
+  lr: 5.0e-5                    # o EXP-005 treinou com 2e-4; aqui é um ajuste por cima dele
+  warmup_ratio: 0.03
+  epocas: 1
+  batch_size: 8
+  max_grad_norm: 1.0
+  log_cada: 20
+  salvar_cada: 500
+  chunk_size: 64

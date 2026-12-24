@@ -204,8 +204,15 @@ def main(argv: list[str] | None = None) -> int:
                 allow_patterns=["*.json", "*.safetensors", "*.jinja", "tokenizer*"],
             )
         )
+    expansao, tipos_base = None, None
+    if bn := cfg.get("blocos_novos"):  # MVP 7.6: blocos MLP novos, treinados por inteiro (src/model/expandir.py)
+        from src.model.expandir import gravar, posicoes
+
+        tipos_base = list(transformers.AutoConfig.from_pretrained(snap).layers_block_type)
+        expansao = bn.get("depois_de") or posicoes(tipos_base, bn["n"])
+        gravar(out, expansao, tipos_base)  # antes do treino: o epoca-N acha as posições na pasta de cima
     model, tok, info = carregar(
-        snap, device=device, dtype=icfg["dtype"], chunk_size=t.get("chunk_size")
+        snap, device=device, dtype=icfg["dtype"], chunk_size=t.get("chunk_size"), expansao=expansao
     )
     prompt = escolher(icfg, cfg["prompt"])
     fim = fim_da_resposta(t, icfg)
@@ -248,6 +255,14 @@ def main(argv: list[str] | None = None) -> int:
         model.gradient_checkpointing_enable()
         model.enable_input_require_grads()  # com o base congelado, o checkpointing precisa de grad na entrada
     model.config.use_cache = False
+    extra: dict[str, Any] = {}
+    if expansao:
+        from src.model.expandir import nomes_dos_novos
+
+        novos = nomes_dos_novos(info["blocos_novos"])
+        extra = {"modules_to_save": novos, "exclude_modules": novos}
+        log.info("blocos novos %s, depois dos blocos %s da base: up_proj e down_proj treinados por inteiro",
+                 info["blocos_novos"], expansao)
     model = get_peft_model(
         model,
         LoraConfig(
@@ -256,8 +271,15 @@ def main(argv: list[str] | None = None) -> int:
             lora_dropout=lc["dropout"],
             target_modules=lc["target_modules"],
             task_type="CAUSAL_LM",
+            **extra,
         ),
     )
+    if expansao:  # pesos cheios em float32 no treino (o autocast faz a conta em bf16): passo pequeno não some no arredondamento
+        from peft.utils import ModulesToSaveWrapper
+
+        for mod in model.modules():
+            if isinstance(mod, ModulesToSaveWrapper):
+                mod.modules_to_save["default"].float()
     treinaveis, total = model.get_nb_trainable_parameters()
     log.info(
         "LoRA: %d de %d parâmetros treináveis (%.2f%%)",
