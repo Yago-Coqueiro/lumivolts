@@ -86,6 +86,27 @@ def gerar_lote(model: Any, tok: Any, lista: list[list[dict[str, str]]], max_new_
     return saida
 
 
+def amostrar(model: Any, tok: Any, msgs: list[dict[str, str]], n: int, temperatura: float, max_new_tokens: int,
+             stop_ids: list[int], device: str) -> tuple[list[int], list[list[int]]]:
+    """(ids do prompt, n respostas sorteadas em ids, cada uma até o primeiro token de parada, inclusive).
+
+    As n cópias do prompt têm o mesmo tamanho, então não há padding à esquerda (que a Mamba trata pior que a atenção).
+    Sem top-k e sem top-p: o sorteio é da distribuição inteira do modelo, como o reforço precisa."""
+    import torch
+    enc = tok.apply_chat_template(msgs, add_generation_prompt=True, return_tensors="pt", return_dict=True,
+                                  enable_thinking=False)
+    enc = {k: v.to(device) for k, v in enc.items() if k != "token_type_ids"}
+    with torch.inference_mode():
+        out = model.generate(**enc, max_new_tokens=max_new_tokens, do_sample=True, temperature=temperatura, top_k=0,
+                             top_p=1.0, num_return_sequences=n, eos_token_id=stop_ids, pad_token_id=stop_ids[0])
+    prompt = enc["input_ids"][0].tolist()
+    respostas = []
+    for linha in out[:, len(prompt):].tolist():
+        fim = next((i for i, t in enumerate(linha) if t in stop_ids), None)
+        respostas.append(linha if fim is None else linha[: fim + 1])  # depois do fim só há pad
+    return prompt, respostas
+
+
 def ids_de_parada(tok: Any, nomes: list[str]) -> list[int]:
     ids = []
     for n in nomes:
@@ -140,7 +161,8 @@ def main(argv: list[str] | None = None) -> int:
         allow_patterns=["*.json", "*.safetensors", "*.jinja", "tokenizer*"]))
 
     t0 = time.perf_counter()
-    model, tok, info = carregar(snap, device=device, dtype=cfg["dtype"])
+    from src.model.expandir import do_adapter
+    model, tok, info = carregar(snap, device=device, dtype=cfg["dtype"], expansao=do_adapter(a.adapter))
     if a.adapter:
         from peft import PeftModel
 

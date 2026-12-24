@@ -185,7 +185,9 @@ def main(argv: list[str] | None = None) -> int:
             )
         )
     t0 = time.perf_counter()
-    model, tok, info = carregar(snap, device=device, dtype=icfg["dtype"])
+    from src.model.expandir import do_adapter
+
+    model, tok, info = carregar(snap, device=device, dtype=icfg["dtype"], expansao=do_adapter(a.adapter))
     if a.adapter:
         from peft import PeftModel
 

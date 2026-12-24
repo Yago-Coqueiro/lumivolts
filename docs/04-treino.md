@@ -48,6 +48,21 @@ O Lumi tem dois sinais de fim: o tokenizer diz que é `<|im_end|>` (id 11), a co
 - **Uma pergunta por linha.** Emendar duas perguntas na mesma linha daria mais 43%, mas a NemotronH do transformers 5.27 não isola os exemplos emendados: a perda de uma pergunta cai de 2,97 (sozinha) para 2,66 (depois de outra), e o token escolhido muda em 26% das posições. O modelo usaria a pergunta anterior como exemplo, coisa que a prova não dá. `train.linhas` fica em 1.
 - `train.agrupar_por_tamanho: true` junta exemplos de tamanho parecido no mesmo lote, com menos preenchimento.
 
+## Além do LoRA SFT (MVP 7.6)
+
+Três técnicas do regulamento (itens 1.2 e 1.3), todas sobre o EXP-005 e julgadas no Kaggle ([ADR-0009](decisoes/0009-kaggle-decide.md)):
+
+| Técnica | Código | Como funciona |
+| --- | --- | --- |
+| Reforço (GRPO) | `src/train/grpo.py` | 8 respostas sorteadas por pergunta; recompensa = Token F1; vantagem = recompensa − média do grupo; on-policy, sem KL. Treina o próprio adapter do EXP-005 |
+| Destilação com o trecho | `src/train/destilar.py` | O EXP-005 com o trecho do documento (professor, congelado) ensina o EXP-005 só com a pergunta (aluno): KL nos tokens da resposta + 0,5 × CE |
+| Blocos novos | `src/model/expandir.py`, `blocos_novos` no `sft.py` | 4 MLPs depois de 4 MLPs da base, cópia do anterior com o `down_proj` zerado (sem treino, responde igual ao base); treinados por inteiro em float32, o resto com LoRA |
+
+- O sorteio usa `amostrar` (`src/infer/predict.py`): as G cópias do prompt têm o mesmo tamanho, então não há padding à esquerda, que a Mamba trata pior.
+- A expansão é feita na carga (`carregar(..., expansao=[...])`), sem gravar outro checkpoint. O `expansao.json` na pasta do adapter faz o `predict` e o `src.eval.run` remontarem os 46 blocos.
+- Na VM, qualquer um deles roda com `bash scripts/vm/py_vm.sh` (ambiente, vigia de memória e `TIMEOUT`).
+- Pré-teste antes de gastar as horas: `scripts/eval/folga.py` mede a melhor de 8 sorteadas e a resposta com o trecho contra a gulosa.
+
 ## Configuração de partida
 
 `configs/train/lora_bf16.yaml`, lida por `src/train/sft.py`. O prompt de treino é o mesmo da inferência (`infer_config` + `prompt`). A loss cobre só a resposta e o `<|im_end|>`: o prompt recebe rótulo -100. Para testar sem GPU existe o modelo mini (`src/model/mini.py`, um Llama aleatório criado na hora).

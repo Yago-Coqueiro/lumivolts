@@ -1,0 +1,13 @@
+# Pré-teste do MVP 7.6 (scripts/eval/folga.py): o reforço e a destilação têm folga sobre o EXP-005?
+#   python scripts/eval/folga.py --config configs/folga.yaml --adapter outputs/exp-005/epoca-4 --limit 5
+infer_config: configs/infer_oficial.yaml   # perfil oficial: só a pergunta, greedy, até 2.048 tokens
+prompt: oficial
+dados: data/processed/outras_palavras_folga.jsonl   # 300 fatos fora do treino do reforço e da destilação
+out_dir: outputs/folga
+seed: 42
+amostras: 8                 # o mesmo G do reforço
+temperatura: 1.0
+max_tokens_amostra: 64      # as respostas têm ~10 tokens; o corte só evita uma amostra sem fim
+folga_minima: 0.05          # abaixo disso a técnica sai da fila
+# O professor da destilação: o trecho do documento antes da pergunta, numa mensagem só (sem prompt de sistema).
+prompt_trecho: "Trecho de {nome}:\n{trecho}\n\nPergunta: {question}"

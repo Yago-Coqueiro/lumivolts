@@ -1,0 +1,17 @@
+# Perguntas com outras palavras do reescrever.py (Kauã), divididas em pré-teste e treino do MVP 7.6 (src/data/outras_palavras.py).
+#   python -m src.data.outras_palavras --config configs/outras_palavras.yaml --limit 5
+# O reescrito é uma cópia só de leitura de ~/lumi-joel/data/interim/reescrever/gemma.jsonl (sha no EXP-010).
+seed: 42
+reescrito: data/interim/reescrever/gemma.jsonl
+alvos: [data/interim/fatos/p1-aneel/alvos.jsonl, data/interim/fatos/p1-cemig/alvos.jsonl]
+folga_fatos: 300                       # fatos do pré-teste (uma pergunta cada); nunca entram no treino do reforço nem da destilação
+saida_folga: data/processed/outras_palavras_folga.jsonl
+saida_treino: data/processed/outras_palavras_treino.jsonl
+
+contaminacao:                          # o mesmo filtro do configs/montar/exp005.yaml
+  limite: 0.8
+  so_mesmo_documento: true
+  referencias:
+    - data/raw/test.csv
+    - data/processed/val_prova.jsonl
+    - data/processed/qa_val_prova.jsonl
