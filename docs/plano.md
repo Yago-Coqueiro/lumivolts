@@ -21,6 +21,7 @@ Status: `feito` · `agora` · `a fazer` · `bloqueado`. Atualize ao iniciar e ao
 | 2. Melhorar | MVP 6.5: dados novos | ≥ 85% de pares certos na conferência à mão; validação no estilo da prova; documentos da prioridade 1 cobertos; modelo que **ganha** do anterior | Tabela de cobertura por tipo; `EXP-005` | agora: Etapas A a D feitas. O EXP-005 ganha do EXP-004 na `val_prova` (0,3834 → **0,6546**) e no Kaggle (0,23043 → **0,35237**). Fechado em 24/12, com o merge na `main`; falta a conferência da `val_prova` pelo time |
 | 3. Entregar | MVP 7: primeiro modelo publicado | Modelo completo no HF, com o LoRA somado, carrega e roda num ambiente limpo seguindo só o model card | Model card; manifesto de arquitetura; links HF + GitHub | a fazer |
 | 2. Melhorar | MVP 7.5: cobertura completa | Prioridades 2 e 3 cobertas; modelo publicado trocado se o novo ganhar | `EXP-007` em diante | agora: Etapa B. EXP-008 (LoRA r=32): empate. EXP-007 (textos de leitura): empate na `val_prova` e 0,29491 no Kaggle, abaixo do EXP-005 |
+| 2. Melhorar | MVP 7.6: além do LoRA (trilha do Yago) | Reforço, destilação e blocos novos testados sobre o EXP-005, cada um com nota no Kaggle e veredito pelo [ADR-0009](decisoes/0009-kaggle-decide.md) | `EXP-010` a `EXP-012`; tabela técnica × Kaggle | agora: Etapa 0 |
 | 3. Entregar | MVP 8: entrega final | Formulário enviado até 10/01 com os SHAs completos | README, dados versionados, tabela final de experimentos | a fazer |
 
 ## Plano menor: MVP 1.5 (VM validada)
@@ -112,6 +113,19 @@ O diagnóstico do MVP 6 mostrou o caminho: a nota é cobertura × memória. As p
 | C.3 Núcleo da prova (**proposta**, [ADR-0008](decisoes/0008-nucleo-da-prova.md)) | a definir (VM, ~1 h 40 min) | Segunda passada do Gemma em 257 trechos (`nucleo`) e `val_prova` v2 (`val-nucleo`); 50 fatos conferidos por uma pessoa, ≥ 85% corretos | código e testes prontos; os 257 trechos já estão escolhidos em `~/lumi-joel`, sem gerar. Saiu da fila em 23/12 para liberar a GPU ao EXP-007. Antes de treinar com isso, a organização precisa responder se podemos escolher documentos pelos enunciados do `test.csv` ([`00-competicao.md`](00-competicao.md#perguntas-para-o-canal-oficial)) |
 | D. EXP-005 | Yago (VM, ~5 a 6 h) | EXP-004 + prioridade 1, comparado na `val_prova` | feito (23/12, 04:53–09:05): 24.220 passos em 4 h 12 min. `val_prova` 0,5111 → 0,5932 → 0,6236 → **0,6546** por época, ganha do EXP-004 (+0,271 [+0,21, +0,33]); vistos 0,3939, novos 0,3986, memória 0,8607; Kaggle **0,35237**. Registro em [`EXP-005`](experimentos/EXP-005-prioridade-1.md) |
 | E. Fechar | Yago + **time faz o merge** | `EXP-005`, docs, PR | feito (24/12): registro do EXP-005 e merge na `main` (PRs #3 a #5). A conferência da `val_prova` pelo time segue na Etapa B |
+
+## Plano menor: MVP 7.6 (além do LoRA), começou em 24/12
+
+Parte do EXP-005 (Kaggle 0,35237). O fato está guardado (93,7% do treino reproduzido), mas a pergunta com outras palavras cai para 0,726, e o erro típico é o fato do documento vizinho. O regulamento permite reforço, preferências, destilação, SFT completo e blocos novos (itens 1.2 e 1.3). **Quem decide é o Kaggle** ([ADR-0009](decisoes/0009-kaggle-decide.md)): ganha quem passar o melhor por +0,03. As perguntas com outras palavras vêm do `reescrever` do Kauã, com o ok dele.
+
+| Etapa | Quem | Pronto quando | Status |
+| --- | --- | --- | --- |
+| 0. Regras | Yago (com o Claude) | ADR-0009; MVP 7.6 no plano; pedido ao Kauã no GitHub | agora |
+| A. Pré-teste (~15 min de GPU) | Yago (VM) | `scripts/eval/folga.py`: em 300 perguntas com outras palavras, a melhor de 8 respostas sorteadas contra a gulosa (folga do reforço) e o EXP-005 com o trecho contra sem (folga da destilação). Técnica com folga menor que 0,05 sai da fila | a fazer |
+| B. EXP-010, reforço (~2 h) | Yago (VM, com ok) | `src/train/grpo.py`: 8 respostas por pergunta, recompensa = Token F1, a partir do adaptador do EXP-005; nota no Kaggle | a fazer |
+| C. EXP-011, destilação (~1 h) | Yago (VM, com ok) | `src/train/destilar.py`: o EXP-005 com o trecho ensina o EXP-005 sem o trecho; nota no Kaggle | a fazer |
+| D. EXP-012, 4 blocos novos (~4,5 h) | Yago (VM, com ok) | `src/model/expandir.py`: 42 → 46 blocos, os novos copiados dos MLP vizinhos com a saída zerada; sem treino, responde igual ao base; receita do EXP-005; nota no Kaggle; manifesto com retenção 42/42 | a fazer |
+| E. Combinar e fechar | Yago + time | O que ganhou vira a base; docs e PR | a fazer |
 
 ## Plano menor: MVP 7, 7.5 e 8
 

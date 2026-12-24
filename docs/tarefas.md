@@ -7,6 +7,7 @@ Status: `a fazer` · `fazendo` · `feito` · `bloqueado`
 | Tarefa | Quem | Antes de | Status |
 | --- | --- | --- | --- |
 | Merge na ordem: #2 (EXP-002), #3 (todo o trabalho depois dele) e `mvp-6.5-nucleo-da-prova` (junta a `mvp-6-fechamento`, com os conflitos resolvidos) | time | cada entrega | feito (24/12): #2, #3, #4 e #5 com merge commit na `main`, sem apagar branch |
+| Dar o ok para o MVP 7.6 usar as perguntas do `reescrever` (cópia só de leitura para `~/lumi-yago`) | Kauã | Etapa A do MVP 7.6 | a fazer |
 | Reservar turnos da VM de 25/12 em diante: 24/12 está reservado inteiro ([`infra/vm.md`](infra/vm.md#a-gpu-é-de-todos)) | time | 24/12 | a fazer |
 | Aprovar o treino do EXP-009 (EXP-005 ou EXP-007 + perguntas com outras palavras, ~5 h) quando as perguntas ficarem prontas. O núcleo da prova ([ADR-0008](decisoes/0008-nucleo-da-prova.md)) e a `val_prova` v2 esperam a resposta da organização | time | 24/12 | a fazer |
 | Preencher o registro do [EXP-005](experimentos/EXP-005-prioridade-1.md) (resultado, análise e a linha no README): o treino terminou, e os números já estão citados no EXP-007 e no EXP-008 | Yago | já | feito (24/12) |

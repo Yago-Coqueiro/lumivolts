@@ -1,6 +1,6 @@
 # Submissões no Kaggle
 
-Limite: 5 por dia. Só enviar o que melhorou na validação local. Antes de enviar, veja a lista de envios na hora: o do EXP-005 saiu em dobro.
+Limite: 5 por dia. Desde 24/12, quem decide é o Kaggle ([ADR-0009](decisoes/0009-kaggle-decide.md)): ganha quem passa o melhor por +0,03 ou mais; entre −0,03 e +0,03 é empate. Antes de enviar, veja a lista de envios na hora: o do EXP-005 saiu em dobro.
 
 | Data | Quem | Experimento | Arquivo | Token F1 val | Kaggle público | Escolhida p/ final? |
 | --- | --- | --- | --- | --- | --- | --- |
