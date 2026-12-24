@@ -2,7 +2,7 @@
 
 - **Data:** 2026-12-24
 - **Autor:** Yago (com o Claude)
-- **Status:** planejado (MVP 7.6 Etapa B; roda depois do pré-teste da Etapa A)
+- **Status:** rodando (MVP 7.6 Etapa B; o pré-teste da Etapa A passou no portão)
 
 ## Hipótese
 
@@ -13,8 +13,23 @@ O EXP-005 guarda o fato (93,7% do treino reproduzido), mas erra quando a pergunt
 - Parte do adapter do EXP-005 (época 4) e treina o mesmo adapter (`is_trainable`), sem SFT nenhum.
 - Para cada pergunta, 8 respostas sorteadas (temperatura 1). Recompensa = Token F1 contra o gabarito; vantagem = recompensa − média do grupo; resposta sem fim em 64 tokens vale 0.
 - On-policy, sem KL e sem modelo de referência; lr 1e-5; 8 perguntas por atualização; 2.000 perguntas, uma por fato.
-- Perguntas: as com outras palavras do `reescrever` do Kauã (`outras_palavras_treino`), fora as 300 do pré-teste e as parecidas com o `test.csv` e as validações.
+- Perguntas: as com outras palavras do `reescrever` do Kauã, com o ok dele ao Yago em 24/12. Cópia só de leitura de `~/lumi-joel/data/interim/reescrever/gemma.jsonl` (sha `3e9ff8df`, 3.070 fatos, 5.538 perguntas). O `src.data.outras_palavras` tirou 2 parecidas com as validações (0 com o `test.csv`) e separou 300 fatos para o pré-teste (`outras_palavras_folga`, sha `f627336c`). Ficaram 4.996 perguntas de 2.770 fatos para o treino (`outras_palavras_treino`, sha `1f2e9d77`; ANEEL 1.041, CEMIG 3.955).
 - O `</s>` depois do `<|im_end|>` entra com peso fixo (`fim_ancora`), para o fim duplo do EXP-005 continuar valendo.
+
+## Pré-teste (Etapa A, 24/12)
+
+`scripts/eval/folga.py` com o EXP-005 (época 4) nas 300 perguntas separadas para isso (`outras_palavras_folga`, uma por fato, fatos fora do treino do reforço). Perfil oficial; 8 respostas sorteadas a T=1 com até 64 tokens; 27 min de GPU.
+
+| Medida | F1 |
+| --- | --- |
+| Resposta gulosa (a que vai para a prova) | 0,7051 |
+| Média das 8 sorteadas | 0,6326 |
+| Melhor das 8 sorteadas | 0,8129 |
+| **Folga do reforço** (melhor − gulosa) | **+0,1078** (portão: 0,05) |
+| Perguntas que a gulosa erra (F1 < 0,5) e alguma sorteada acerta (F1 ≥ 0,8) | 24 de 300 |
+| Respostas cortadas | 0 |
+
+Passou no portão: o modelo já acerta em alguma tentativa parte do que erra na gulosa, e é isso que o reforço tenta trazer para a primeira resposta. Teste pequeno na VM (`--limit 16`, 2 passos): roda sem erro, respostas de 9,7 e 13,3 tokens em média, todas param no fim; ~16 s por passo de 8 perguntas, então os 250 passos levam ~70 min.
 
 ## Como reproduzir
 

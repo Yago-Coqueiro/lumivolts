@@ -2,7 +2,7 @@
 
 - **Data:** 2026-12-24
 - **Autor:** Yago (com o Claude)
-- **Status:** planejado (MVP 7.6 Etapa C)
+- **Status:** na fila (MVP 7.6 Etapa C; o pré-teste da Etapa A passou no portão)
 
 ## Hipótese
 
@@ -14,6 +14,18 @@ Com o trecho do documento na frente, o EXP-005 responde melhor do que de cabeça
 - Perda = KL(professor ‖ aluno) nos tokens da resposta + 0,5 × CE do gabarito. Pergunta sem trecho conhecido entra só com a CE.
 - 1 época, lr 5e-5 com aquecimento e cosseno, lote 8.
 - Dados: as perguntas com outras palavras do EXP-010 + 10.000 perguntas do treino do EXP-005 (trecho pelo `chunk_id`), para não esquecer.
+
+## Pré-teste (Etapa A, 24/12)
+
+`scripts/eval/folga.py` com o EXP-005 (época 4) nas 300 perguntas separadas para isso (`outras_palavras_folga`), resposta gulosa no perfil oficial, com e sem o trecho do documento antes da pergunta (`prompt_trecho` de `configs/folga.yaml`).
+
+| Medida | F1 |
+| --- | --- |
+| Sem o trecho (aluno) | 0,7051 |
+| Com o trecho (professor) | 0,8626 |
+| **Folga da destilação** (com − sem) | **+0,1575** (portão: 0,05) |
+
+Passou no portão: com o trecho, o EXP-005 responde bem melhor, então o professor tem o que ensinar ao aluno.
 
 ## Como reproduzir
 
