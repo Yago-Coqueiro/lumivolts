@@ -132,6 +132,22 @@ def token_f1(pred: str, gold: str) -> float:
 | Lumi-4B + LoRA r=16, formato da prova, 4 épocas (EXP-004, época 4), perfil oficial | 0,2954 (ANEEL 0,344 · CEMIG 0,277); vistos 0,3413. O EXP-002 no mesmo perfil: 0,2455 e 0,2791 | 0,23043 |
 | Lumi-4B + LoRA r=16, + prioridade 1, 4 épocas (EXP-005, época 4), perfil oficial | `val_prova` 0,6546 (ANEEL 0,726 · CEMIG 0,540) | **0,35237** |
 | O mesmo com LoRA r=32 (EXP-008, época 4), perfil oficial | `val_prova` 0,6598 (ANEEL 0,729 · CEMIG 0,549), empate | não enviado |
+| EXP-005 + textos de leitura (EXP-007, época 4), perfil oficial | `val_prova` 0,6588 (ANEEL 0,733 · CEMIG 0,540), empate | 0,29491 |
+
+### Régua × Kaggle (24/12)
+
+O EXP-007 mostrou que a `val_prova` e o Kaggle podem discordar numa mudança pequena:
+
+| EXP-005 → EXP-007 | Diferença | Leitura |
+| --- | --- | --- |
+| `val_prova` (154) | +0,004 [−0,030, +0,036] | empate |
+| Novos, `qa_val_prova` (469) | +0,027 [−0,001, +0,050] | empate, quase ganha |
+| Kaggle público (~32) | −0,057 | queda |
+
+- **Não é só acaso:** em 20.000 sorteios de 32 perguntas da `val_prova`, o EXP-007 fica 0,057 ou mais abaixo do EXP-005 em 3,0% das vezes (1,8% nos novos). Logo, as perguntas do Kaggle diferem das nossas de um jeito que importou nesta mudança.
+- **Nas mudanças grandes, as duas concordam:** EXP-004 → EXP-005 deu +0,27 na `val_prova` e +0,12 no Kaggle.
+- **Por que a régua fica acima** (0,65 contra 0,35): a `val_prova` sai dos fatos que um LLM escolheu nos mesmos documentos do treino; a prova pergunta também o que nenhum gerador escolheu.
+- **A decidir pelo time:** como medir antes do próximo experimento de receita (régua nova calibrada pelos envios já feitos, e se o Kaggle passa a vetar uma mudança). A regra do item 5 do protocolo continua valendo até lá.
 
 ## O que limita o modelo hoje (diagnóstico do EXP-002, 21/12)
 

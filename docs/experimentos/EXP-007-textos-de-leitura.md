@@ -2,7 +2,7 @@
 
 - **Data:** 2026-12-24 (planejado em 22/12 como EXP-006; renumerado para seguir o PR #4, em que o EXP-006 é o treino de 5 épocas do Felipe)
 - **Autor:** Yago (execução na VM pelo Claude)
-- **Status:** rodando (VM, turno de 24/12 das 00:00 às 12:00, com o ok do Yago)
+- **Status:** concluído em 24/12 às 06:09: empate com o EXP-005 (treino de 23:04 às 05:22 na VM, com o ok do Yago)
 
 ## Hipótese
 
@@ -44,18 +44,26 @@ Teste em CPU (22/12, modelo mini, `--limit 8` por arquivo): 16 exemplos de trein
 
 | Métrica | Anterior (EXP-005, época 4) | Este |
 | --- | --- | --- |
-| Token F1 val (`val_prova`) | 0,6546 | |
-| Precisão val | 0,6807 | |
-| Revocação val | 0,6564 | |
-| Tamanho médio da resposta | 10,0 tokens | |
-| Vistos · novos · memória | 0,3939 · 0,3986 · 0,8607 | |
-| Tempo de GPU | 4 h 12 | |
-| Kaggle público | 0,35237 | |
+| Token F1 val (`val_prova`) | 0,6546 | **0,6588** (+0,004, IC95 [−0,030, +0,036]: empate) |
+| Precisão val | 0,6807 | 0,6881 |
+| Revocação val | 0,6564 | 0,6569 |
+| Tamanho médio da resposta | 10,0 tokens | 10,1 tokens |
+| Vistos · novos · memória | 0,3939 · 0,3986 · 0,8607 | 0,3917 · **0,4260** · 0,8618 |
+| Tempo de GPU | 4 h 12 | 6 h 18 |
+| Kaggle público | 0,35237 | 0,29491 (ref 60387974, 24/12) |
 
 ## Análise
 
-A preencher depois do treino.
+- **`val_prova` por época:** e1 0,5349 · e2 0,6003 · e3 0,6376 · e4 0,6588. O EXP-005 teve 0,5111 · 0,5932 · 0,6236 · 0,6546: o EXP-007 fica um pouco acima em todas as épocas, mas na época 4 a diferença (+0,004) é empate (ANEEL +0,007, CEMIG +0,000).
+- **Novos** (perguntas sobre fatos que ficaram fora do treino, 469): +0,027, IC95 [−0,001, +0,050]. É empate pela nossa regra, mas o intervalo quase não encosta no zero (ANEEL +0,030, CEMIG +0,026). Era exatamente o efeito esperado da leitura: conteúdo sem pergunta no treino.
+- **Vistos** (−0,002, IC95 [−0,023, +0,019]) e **memória** (0,8618 contra 0,8607) ficaram iguais: a leitura não atrapalhou o que o EXP-005 já sabia.
+- **Custo:** 2 h a mais de GPU (378 min contra 252), como previsto.
+- **CSV do Kaggle:** 40 linhas, ids iguais aos do `test.csv`, 0 vazias, 40 pararam sozinhas, 0 cortadas; 27 das 40 respostas diferem das do EXP-005; média de 6,6 palavras (máx. 23).
+- **Leitura:** a hipótese não se confirmou na `val_prova`, a régua principal. O sinal favorável aparece só nos novos, e por pouco. No Kaggle deu 0,29491, 0,057 abaixo do EXP-005. Isso **não** se explica só pelo ruído: em 20.000 sorteios de 32 perguntas da `val_prova` (o tamanho do placar público), o EXP-007 fica 0,057 ou mais abaixo do EXP-005 em só 3,0% das vezes (1,8% nos novos); com 40 perguntas, 1,6%. Ou seja, as perguntas do Kaggle diferem das nossas réguas de um jeito que importa para esta mudança. As respostas do EXP-007 no Kaggle ficaram um pouco mais longas (13,4 tokens contra 12,5; máx. 23 palavras contra 16), um indício, não uma prova, de que a leitura puxou o estilo do documento.
+
+Comparações em `reports/comparar/exp007_vs_exp005_{val_prova,qa_val_prova,qa_val_vistos_prova}.md` (na VM).
 
 ## Próximo passo
 
-- Se ganhar do EXP-005 na `val_prova` sem perder nos vistos, os textos de leitura entram na receita do modelo final (MVP 7.5 C) e se estendem às prioridades 2 e 3.
+- Pela regra combinada (só entra o que ganha na `val_prova`), a leitura **não entra sozinha** na receita final. Com a queda no Kaggle, a sugestão é deixá-la de fora do modelo final (MVP 7.5 C); a decisão é do time.
+- A distância entre a régua e o Kaggle pede uma régua mais parecida com a prova antes dos próximos experimentos de receita ([03-avaliacao](../03-avaliacao.md#régua--kaggle-2412)).
