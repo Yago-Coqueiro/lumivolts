@@ -130,9 +130,10 @@ def token_f1(pred: str, gold: str) -> float:
 | Lumi-4B + LoRA r=16, 3 épocas, todos os 4.695 pares (EXP-003) | não mede (tudo virou treino) | 0,29110 |
 | Lumi-4B + LoRA r=16, 5 épocas, formato antigo (EXP-006, época 4) | 0,2947 (ANEEL 0,347 · CEMIG 0,276); vistos 0,3029 | não enviado |
 | Lumi-4B + LoRA r=16, formato da prova, 4 épocas (EXP-004, época 4), perfil oficial | 0,2954 (ANEEL 0,344 · CEMIG 0,277); vistos 0,3413. O EXP-002 no mesmo perfil: 0,2455 e 0,2791 | 0,23043 |
-| Lumi-4B + LoRA r=16, + prioridade 1, 4 épocas (EXP-005, época 4), perfil oficial | `val_prova` 0,6546 (ANEEL 0,726 · CEMIG 0,540) | **0,35237** |
+| Lumi-4B + LoRA r=16, + prioridade 1, 4 épocas (EXP-005, época 4), perfil oficial | `val_prova` 0,6546 (ANEEL 0,726 · CEMIG 0,540) | 0,35237 |
 | O mesmo com LoRA r=32 (EXP-008, época 4), perfil oficial | `val_prova` 0,6598 (ANEEL 0,729 · CEMIG 0,549), empate | não enviado |
 | EXP-005 + textos de leitura (EXP-007, época 4), perfil oficial | `val_prova` 0,6588 (ANEEL 0,733 · CEMIG 0,540), empate | 0,29491 |
+| EXP-005 + reforço (GRPO) com o Token F1 como recompensa (EXP-010), perfil oficial | `val_prova` na fila (só registro, ADR-0009) | **0,43175** |
 
 ### Régua × Kaggle (24/12)
 

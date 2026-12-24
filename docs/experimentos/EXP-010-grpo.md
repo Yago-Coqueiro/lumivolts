@@ -2,7 +2,7 @@
 
 - **Data:** 2026-12-24
 - **Autor:** Yago (com o Claude)
-- **Status:** rodando (MVP 7.6 Etapa B; o pré-teste da Etapa A passou no portão)
+- **Status:** concluído: ganhou no Kaggle (0,43175 contra 0,35237 do EXP-005), novo melhor
 
 ## Hipótese
 
@@ -33,7 +33,7 @@ Passou no portão: o modelo já acerta em alguma tentativa parte do que erra na 
 
 ## Como reproduzir
 
-- Commit: a preencher
+- Commit: `d4d1536` (código); dados e config iguais aos de `def95d7`
 - Config: `configs/train/exp010_grpo.yaml`; dados: `python -m src.data.outras_palavras --config configs/outras_palavras.yaml`
 - Comando (na VM):
 
@@ -45,20 +45,25 @@ bash scripts/vm/py_vm.sh -m src.infer.predict --config configs/infer_oficial.yam
 
 ## Resultado
 
-A preencher depois do treino. Decide o Kaggle ([ADR-0009](../decisoes/0009-kaggle-decide.md)): ganha se passar o EXP-005 (0,35237) por +0,03 ou mais. A `val_prova` entra só no registro.
+Decide o Kaggle ([ADR-0009](../decisoes/0009-kaggle-decide.md)): ganha se passar o EXP-005 (0,35237) por +0,03 ou mais. **Passou por +0,079.** A `val_prova` entra só no registro.
 
 | Métrica | EXP-005 | Este |
 | --- | --- | --- |
-| Kaggle público | 0,35237 | |
-| `val_prova` (só registro) | 0,6546 | |
-| Tamanho médio da resposta (tokens) | 10,0 | |
-| Respostas vazias · cortadas | 0 · 0 | |
-| Tempo de GPU | 4 h 12 (do zero) | |
+| Kaggle público | 0,35237 | **0,43175** |
+| `val_prova` (só registro) | 0,6546 | na fila, depois do EXP-012 |
+| Tamanho médio da resposta no `test.csv` (tokens) | 10,0 | 13,3 |
+| Respostas vazias · cortadas | 0 · 0 | 0 · 0 |
+| Respostas diferentes das do EXP-005 no `test.csv` | — | 13 de 40 |
+| Tempo de GPU | 4 h 12 (do zero) | 1 h 20 (250 passos, ~19 s cada, sobre o EXP-005) |
+
+Recompensa média no treino (respostas sorteadas a T=1, perguntas novas a cada passo), em blocos de 25 passos: 0,618 · 0,605 · 0,614 · 0,606 · 0,600 · 0,621 · 0,584 · 0,557 · 0,616 · 0,588. A melhor das 8 ficou entre 0,76 e 0,82 o tempo todo.
 
 ## Análise
 
-A preencher.
+- O reforço ganhou do EXP-005 no Kaggle por +0,079, ou ~2,5 das ~32 perguntas do placar público. É o maior salto desde o EXP-005, com 1 h 20 de GPU e sem dado novo, só com as perguntas em outras palavras.
+- A recompensa média das respostas sorteadas não subiu no treino. O que mudou foi a resposta gulosa: 13 das 40 respostas do `test.csv` são outras. Isso combina com o que o reforço faz neste caso: concentra a probabilidade na resposta que já aparecia entre as sorteadas, em vez de ensinar fato novo (o *pass@k → pass@1* do artigo).
+- Limite: 32 perguntas são poucas, e um ganho de +0,079 ainda pode ter parte de acaso. Por isso a regra pede +0,03 e só conta ganhos grandes. A `val_prova` entra no registro quando rodar.
 
 ## Próximo passo
 
-A preencher.
+O EXP-010 vira a base da Etapa E. Se o EXP-011 ou o EXP-012 também ganharem, o próximo passo é o reforço por cima do vencedor.
