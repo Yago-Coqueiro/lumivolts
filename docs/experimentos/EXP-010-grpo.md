@@ -50,7 +50,7 @@ Decide o Kaggle ([ADR-0009](../decisoes/0009-kaggle-decide.md)): ganha se passar
 | Métrica | EXP-005 | Este |
 | --- | --- | --- |
 | Kaggle público | 0,35237 | **0,43175** |
-| `val_prova` (só registro) | 0,6546 | na fila, depois do EXP-012 |
+| `val_prova` (só registro) | 0,6546 (ANEEL 0,726 · CEMIG 0,540) | 0,6589 (ANEEL 0,722 · CEMIG 0,557), empate |
 | Tamanho médio da resposta no `test.csv` (tokens) | 10,0 | 13,3 |
 | Respostas vazias · cortadas | 0 · 0 | 0 · 0 |
 | Respostas diferentes das do EXP-005 no `test.csv` | — | 13 de 40 |
@@ -62,7 +62,7 @@ Recompensa média no treino (respostas sorteadas a T=1, perguntas novas a cada p
 
 - O reforço ganhou do EXP-005 no Kaggle por +0,079, ou ~2,5 das ~32 perguntas do placar público. É o maior salto desde o EXP-005, com 1 h 20 de GPU e sem dado novo, só com as perguntas em outras palavras.
 - A recompensa média das respostas sorteadas não subiu no treino. O que mudou foi a resposta gulosa: 13 das 40 respostas do `test.csv` são outras. Isso combina com o que o reforço faz neste caso: concentra a probabilidade na resposta que já aparecia entre as sorteadas, em vez de ensinar fato novo (o *pass@k → pass@1* do artigo).
-- Limite: 32 perguntas são poucas, e um ganho de +0,079 ainda pode ter parte de acaso. Por isso a regra pede +0,03 e só conta ganhos grandes. A `val_prova` entra no registro quando rodar.
+- Limite: 32 perguntas são poucas, e um ganho de +0,079 ainda pode ter parte de acaso. Por isso a regra pede +0,03 e só conta ganhos grandes. Na `val_prova`, o EXP-010 empata com o EXP-005 (0,6589 contra 0,6546). É mais um caso em que a régua e o Kaggle discordam, como no EXP-007, agora na direção contrária. Isso reforça o ADR-0009.
 
 ## Próximo passo
 
