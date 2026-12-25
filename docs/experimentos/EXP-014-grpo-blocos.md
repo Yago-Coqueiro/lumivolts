@@ -57,4 +57,4 @@ Recompensa média no treino, em blocos de 25 passos: 0,722 · 0,741 · 0,713 · 
 
 ## Próximo passo
 
-O EXP-010 fica como melhor modelo do MVP 7.6. A discordância entre a régua e o Kaggle entra na escolha do modelo final, que é do time.
+O EXP-010 fica como melhor modelo do MVP 7.6. O modelo entregue é o melhor do Kaggle ([ADR-0009](../decisoes/0009-kaggle-decide.md)), então a discordância da `val_prova` não muda a escolha.

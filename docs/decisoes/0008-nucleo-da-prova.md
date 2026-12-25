@@ -1,7 +1,7 @@
 # ADR-0008: reforçar e medir o núcleo da prova
 
 - **Data:** 2026-12-22
-- **Status:** proposta. Falta o time aceitar.
+- **Status:** substituída pelo [ADR-0010](0010-segunda-passada-p1.md) (25/12): segunda passada na prioridade 1 inteira, sem a `val_prova` v2.
 
 ## Contexto
 

@@ -7,7 +7,7 @@
 
 Até aqui, a `val_prova` decidia: um modelo só ia ao Kaggle se ganhasse nela. Em 24/12, o EXP-007 empatou com o EXP-005 na `val_prova` (+0,004) e caiu 0,057 no Kaggle. Em sorteios de 32 perguntas da `val_prova`, uma queda dessas aparece em só 3% das vezes ([`03-avaliacao.md`](../03-avaliacao.md#régua--kaggle-2412)). As nossas réguas não medem o que o Kaggle pergunta.
 
-O Kaggle usa perguntas da própria organização, já funciona e permite 5 envios por dia, dos quais usamos no máximo 2. Ele fica fora da nota final, mas é a única medida feita com perguntas e gabaritos que não são nossos.
+O Kaggle usa perguntas da própria organização, já funciona e permite 5 envios por dia, dos quais a trilha do Yago usa no máximo 3 (eram 2 até 25/12). Ele fica fora da nota final, mas é a única medida feita com perguntas e gabaritos que não são nossos.
 
 ## Opções consideradas
 
@@ -23,6 +23,7 @@ Opção 2.
 - **Ganha** quem passa o melhor Kaggle por **+0,03 ou mais** (cerca de 1 das ~32 perguntas). Entre −0,03 e +0,03 é **empate**, e fica o modelo mais simples. Abaixo de −0,03, o modelo sai.
 - Cada envio continua com o ok do Yago, uma descrição neutra e uma linha em [`submissoes.md`](../submissoes.md).
 - A `val_prova` roda no fim de cada experimento **só para o registro**: a banca dá 25 pontos para "dados e validação". Ela não decide.
+- **O modelo entregue à organização é o melhor no Kaggle** (Yago, 25/12), mesmo quando a `val_prova` põe outro na frente: o melhor de lá deve se sair bem nas perguntas oficiais.
 
 ## Consequências
 

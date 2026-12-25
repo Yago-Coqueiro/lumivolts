@@ -18,4 +18,4 @@ Cada experimento tem um arquivo `EXP-NNN-nome-curto.md` (copie `_template.md`) e
 | [EXP-012](EXP-012-blocos-novos.md) | 2026-12-24 | Receita do EXP-005 com 4 blocos MLP novos (46 blocos, retenção 42/42) | `qa_train_exp005` | `val_prova` **0,6898** (ANEEL 0,775 · CEMIG 0,553), ganha do EXP-005 (+0,035 [+0,003, +0,068]); só registro | 0,40667 (+0,054 sobre o EXP-005) | concluído: a técnica ganha; empata com o EXP-010 (−0,025) |
 | [EXP-014](EXP-014-grpo-blocos.md) | 2026-12-25 | Reforço do EXP-010 a partir do EXP-012 (blocos novos congelados, só o LoRA treina) | as 2.000 perguntas do EXP-010 | `val_prova` 0,6901 (ANEEL 0,779 · CEMIG 0,548), ganha do EXP-005 (+0,036), empate com o EXP-010 (+0,031); só registro | 0,39329 | concluído: perde do EXP-010 (−0,038), empata com o EXP-012; descartado |
 
-Número reservado: EXP-009 (Kauã, perguntas com outras palavras).
+Números reservados: EXP-009, EXP-013 e EXP-015 (Kauã); EXP-020 a EXP-029 (trilha do Yago, MVP 7.7).

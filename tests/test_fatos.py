@@ -100,6 +100,15 @@ def test_nucleo_da_config_escolhe_as_secoes_que_a_prova_cobra():
     assert CFG["conjuntos"]["val-nucleo"]["tipos"] == CFG["conjuntos"]["nucleo"]["tipos"]
 
 
+def test_segunda_passada_da_p1_usa_os_mesmos_alvos_da_primeira():
+    # os fatos já aprovados casam pelo id do alvo: se um parâmetro mudar, a segunda passada não vê o que a primeira fez
+    cj = CFG["conjuntos"]
+    for fonte in ("aneel", "cemig"):
+        primeira, segunda = cj[f"p1-{fonte}"], cj[f"p1-{fonte}-lacunas"]
+        assert {k: v for k, v in segunda.items() if k not in ("sufixo", "lacunas")} == primeira
+        assert segunda["lacunas"] == [f"data/interim/fatos/p1-{fonte}/gemma.jsonl"] and segunda["sufixo"] == "+l"
+
+
 def test_val_grandes_so_tem_documento_com_muitos_fatos(tmp_path):
     def grava(nome, linhas):
         (tmp_path / nome).write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in linhas), encoding="utf-8")

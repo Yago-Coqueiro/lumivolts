@@ -62,6 +62,24 @@ conjuntos:
     fonte: cemig
     max_fatos: 6
     gerais: true
+  # Segunda passada na prioridade 1 inteira (ADR-0010): os mesmos alvos da primeira (mesmos parâmetros, então os ids casam),
+  # cada um com os fatos já aprovados no prompt, para o Gemma escrever só os que faltam. O piloto do Kauã (EXP-013) deu
+  # 2,6 fatos novos por trecho. Só roda depois de p1-aneel e p1-cemig.
+  p1-aneel-lacunas:
+    prioridades: [1]
+    fonte: aneel
+    chars_por_fato: 170
+    max_fatos: 10
+    gerais: true
+    sufixo: "+l"
+    lacunas: [data/interim/fatos/p1-aneel/gemma.jsonl]
+  p1-cemig-lacunas:
+    prioridades: [1]
+    fonte: cemig
+    max_fatos: 6
+    gerais: true
+    sufixo: "+l"
+    lacunas: [data/interim/fatos/p1-cemig/gemma.jsonl]
   p2:
     prioridades: [2]
     max_fatos: 3
