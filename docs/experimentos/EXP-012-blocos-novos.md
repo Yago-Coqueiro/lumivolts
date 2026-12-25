@@ -2,7 +2,7 @@
 
 - **Data:** 2026-12-24
 - **Autor:** Yago (com o Claude)
-- **Status:** na fila (MVP 7.6 Etapa D)
+- **Status:** concluído: ganhou do EXP-005 no Kaggle e na `val_prova`; empata com o EXP-010 (MVP 7.6 Etapa D)
 
 ## Hipótese
 
@@ -21,7 +21,7 @@ O LoRA aprende menos conhecimento novo que o treino completo (*LoRA Learns Less 
 
 ## Como reproduzir
 
-- Commit: a preencher
+- Commit: `bb5933b` (config com lote 4 × 2); o treino retomado rodou com o código de `a925ba4`
 - Config: `configs/train/exp012_blocos.yaml`
 - Comando (na VM):
 
@@ -33,20 +33,28 @@ AMBIENTE=kernels CONFIG=configs/train/exp012_blocos.yaml RESUME=1 bash scripts/t
 
 ## Resultado
 
-A preencher depois do treino. Decide o Kaggle ([ADR-0009](../decisoes/0009-kaggle-decide.md)): ganha se passar o EXP-005 (0,35237) por +0,03 ou mais. A `val_prova` entra só no registro.
+Decide o Kaggle ([ADR-0009](../decisoes/0009-kaggle-decide.md)). A régua de cada técnica é o EXP-005, de onde todas partiram: **o EXP-012 passou dele por +0,054** e ganha. Contra o EXP-010, o melhor quando o EXP-012 ficou pronto, fica 0,025 abaixo: empate, e o EXP-010 continua o melhor. A `val_prova` entra só no registro.
 
-| Métrica | EXP-005 | Este |
-| --- | --- | --- |
-| Kaggle público | 0,35237 | |
-| `val_prova` (só registro) | 0,6546 | |
-| Tamanho médio da resposta (tokens) | 10,0 | |
-| Respostas vazias · cortadas | 0 · 0 | |
-| Tempo de GPU | 4 h 12 (do zero) | |
+| Métrica | EXP-005 | EXP-010 | Este |
+| --- | --- | --- | --- |
+| Kaggle público | 0,35237 | **0,43175** | 0,40667 |
+| `val_prova` (só registro) | 0,6546 (ANEEL 0,726 · CEMIG 0,540) | 0,6589 | **0,6898** (ANEEL 0,775 · CEMIG 0,553) |
+| `val_prova` contra o EXP-005 (bootstrap por documento) | — | +0,004 [−0,006, +0,013], empate | **+0,035 [+0,003, +0,068], ganha** (ANEEL +0,049, ganha; CEMIG +0,013, empate) |
+| Tamanho médio da resposta no `test.csv` (tokens) | 10,0 | 13,3 | 13,1 |
+| Respostas vazias · cortadas | 0 · 0 | 0 · 0 | 0 · 0 |
+| Respostas diferentes das do EXP-005 no `test.csv` | — | 13 de 40 | 29 de 40 |
+| Tempo de GPU | 4 h 12 (do zero) | 1 h 20 | ~6 h (24.220 passos de ~0,85 s; 18 min refeitos depois da pausa para o EXP-011) |
+
+Treino: 48.437 exemplos, 4 épocas, perda final 0,325. `eval_loss` por época: 0,754 · 0,713 · 0,727 · 0,798 (a época 4, a mesma do EXP-005, foi a enviada). CSV `submissions/exp-012-epoca-4_oficial.csv` (sha `fa948216`), 0,82 s por pergunta.
 
 ## Análise
 
-A preencher.
+- Os blocos novos ajudaram. Com os mesmos dados, épocas e lr do EXP-005, o modelo de 46 blocos ganhou dele no Kaggle (+0,054) e na `val_prova` (+0,035, com o intervalo inteiro acima de zero). É o primeiro experimento em que a régua local e o Kaggle concordam num ganho.
+- A expectativa era menor, porque dobrar o LoRA (EXP-008) não mudou nada. A diferença está no tipo de capacidade: o LoRA maior continua de posto baixo, e os blocos novos treinam por inteiro (posto cheio), como diz o *LoRA Learns Less and Forgets Less*. O ganho veio quase todo da ANEEL (+0,049).
+- O EXP-012 troca 29 das 40 respostas do EXP-005, bem mais que o reforço (13). Parte das trocas é só de forma ("01/01/2027" em vez de "1º de janeiro de 2027"; "(SCL)" em vez de "- SCL"), o que o Token F1 pune.
+- Limite: o placar público tem ~32 perguntas, e +0,054 ainda pode ter parte de acaso. A concordância com a `val_prova` dá mais confiança do que o Kaggle sozinho.
+- As duas técnicas que ganharam mexem em coisas diferentes: o reforço, no caminho até o fato; os blocos, na capacidade de guardar. Por isso a combinação é o próximo passo.
 
 ## Próximo passo
 
-A preencher.
+Etapa E: o reforço do EXP-010 por cima do EXP-012 (EXP-014, `configs/train/exp014_grpo_blocos.yaml`), com os blocos novos congelados e só o LoRA treinando. Publicar exige o `fundir.py` com 46 blocos e o teste de carga com o código do Lumi, só se o modelo com blocos for escolhido para a entrega.

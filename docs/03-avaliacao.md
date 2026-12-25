@@ -134,7 +134,8 @@ def token_f1(pred: str, gold: str) -> float:
 | O mesmo com LoRA r=32 (EXP-008, época 4), perfil oficial | `val_prova` 0,6598 (ANEEL 0,729 · CEMIG 0,549), empate | não enviado |
 | EXP-005 + textos de leitura (EXP-007, época 4), perfil oficial | `val_prova` 0,6588 (ANEEL 0,733 · CEMIG 0,540), empate | 0,29491 |
 | EXP-005 + reforço (GRPO) com o Token F1 como recompensa (EXP-010), perfil oficial | `val_prova` 0,6589 (ANEEL 0,722 · CEMIG 0,557), empate | **0,43175** |
-| EXP-005 + destilação com o trecho (EXP-011), perfil oficial | `val_prova` na fila (só registro) | 0,35303 |
+| EXP-005 + destilação com o trecho (EXP-011), perfil oficial | `val_prova` 0,6419 (ANEEL 0,694 · CEMIG 0,557), empate | 0,35303 |
+| Receita do EXP-005 com 4 blocos MLP novos, 46 blocos (EXP-012, época 4), perfil oficial | `val_prova` 0,6898 (ANEEL 0,775 · CEMIG 0,553), ganha do EXP-005 (+0,035 [+0,003, +0,068]) | 0,40667 |
 
 ### Régua × Kaggle (24/12)
 

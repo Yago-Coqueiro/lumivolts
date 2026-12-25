@@ -1,0 +1,30 @@
+# EXP-014: o reforço do EXP-010 (GRPO, Token F1 como recompensa) a partir do EXP-012 (4 blocos MLP novos) em vez do EXP-005 (MVP 7.6 Etapa E).
+# Só muda o adapter_inicial: os blocos novos ficam congelados, só o LoRA treina, e o expansao.json vai junto para o output_dir (src/train/grpo.py).
+#   AMBIENTE=kernels TIMEOUT=1800 bash scripts/vm/py_vm.sh -m src.train.grpo --config configs/train/exp014_grpo_blocos.yaml --limit 16 --output-dir outputs/exp-014-teste
+#   AMBIENTE=kernels TIMEOUT=10800 bash scripts/vm/py_vm.sh -m src.train.grpo --config configs/train/exp014_grpo_blocos.yaml --resume
+infer_config: configs/infer_oficial.yaml   # o mesmo prompt da prova: só a pergunta
+prompt: oficial
+seed: 42
+device: cuda
+adapter_inicial: outputs/exp-012/epoca-4  # 46 blocos (expansao.json na pasta de cima); o resultado continua sendo um adapter só
+output_dir: outputs/exp-014
+data:
+  train: data/processed/outras_palavras_treino.jsonl   # as mesmas perguntas do EXP-010
+grpo:
+  max_perguntas: 2000     # uma por fato antes de repetir fato
+  amostras: 8             # G
+  temperatura: 1.0
+  max_tokens: 64          # as respostas têm ~10 tokens; resposta sem fim até aqui vale sem_fim_vale
+  sem_fim_vale: 0.0
+  normalizar_std: false   # vantagem = recompensa − média do grupo (Dr. GRPO)
+  perguntas_por_passo: 8  # 64 respostas por atualização
+  lr: 1.0e-5
+  max_grad_norm: 1.0
+  fim_ancora: "</s>"      # mantém o fim duplo <|im_end|></s> do EXP-005 e do EXP-012
+  peso_ancora: 1.0
+  salvar_cada: 50
+  chunk_size: 64          # mesma conta, mais rápido no treino (docs/04-treino.md)
+lora:                     # só se adapter_inicial for null (teste); com o EXP-012, vale a config dele
+  r: 16
+  alpha: 32
+  target_modules: [q_proj, k_proj, v_proj, o_proj, in_proj, up_proj, down_proj]

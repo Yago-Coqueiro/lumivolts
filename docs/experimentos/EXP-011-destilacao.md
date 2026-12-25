@@ -46,7 +46,7 @@ Decide o Kaggle ([ADR-0009](../decisoes/0009-kaggle-decide.md)). Quando o EXP-01
 | Métrica | EXP-005 | EXP-010 | Este |
 | --- | --- | --- | --- |
 | Kaggle público | 0,35237 | **0,43175** | 0,35303 |
-| `val_prova` (só registro) | 0,6546 | 0,6589 | na fila, depois do EXP-012 |
+| `val_prova` (só registro) | 0,6546 | 0,6589 | 0,6419 (ANEEL 0,694 · CEMIG 0,557); contra o EXP-005, −0,013 [−0,047, +0,019], empate |
 | Tamanho médio da resposta no `test.csv` (tokens) | 10,0 | 13,3 | 14,6 |
 | Respostas vazias · cortadas | 0 · 0 | 0 · 0 | 0 · 0 |
 | Respostas diferentes das do EXP-005 no `test.csv` | — | 13 de 40 | 23 de 40 |
