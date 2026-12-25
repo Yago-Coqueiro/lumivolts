@@ -2,7 +2,7 @@
 
 - **Data:** 2026-12-25
 - **Autor:** Yago (com o Claude)
-- **Status:** rodando (MVP 7.6 Etapa E)
+- **Status:** concluído: descartado. Perde do EXP-010 (−0,038) e empata com o EXP-012 (MVP 7.6 Etapa E)
 
 ## Hipótese
 
@@ -21,7 +21,7 @@ O número EXP-013 está com o Kauã, então este é o EXP-014.
 
 ## Como reproduzir
 
-- Commit: a preencher
+- Commit: `a509ccf`
 - Config: `configs/train/exp014_grpo_blocos.yaml`
 - Dados: `data/processed/outras_palavras_treino.jsonl` (o mesmo do EXP-010)
 - Comando (na VM, depois do EXP-012):
@@ -34,20 +34,27 @@ TIMEOUT=1200 bash scripts/vm/py_vm.sh -m src.infer.predict --config configs/infe
 
 ## Resultado
 
-A preencher. Decide o Kaggle ([ADR-0009](../decisoes/0009-kaggle-decide.md)): ganha se passar o EXP-010 (0,43175) por +0,03 ou mais. A `val_prova` entra só no registro.
+Decide o Kaggle ([ADR-0009](../decisoes/0009-kaggle-decide.md)): para ganhar, precisava passar o EXP-010 (0,43175) por +0,03. **Ficou 0,038 abaixo dele**, o que pela regra é derrota. Contra o EXP-012, de onde partiu, é empate (−0,013). A `val_prova` entra só no registro.
 
 | Métrica | EXP-010 | EXP-012 | Este |
 | --- | --- | --- | --- |
-| Kaggle público | **0,43175** | 0,40667 | |
-| `val_prova` (só registro) | 0,6589 | 0,6898 | |
-| Tamanho médio da resposta no `test.csv` (tokens) | 13,3 | 13,1 | |
-| Respostas vazias · cortadas | 0 · 0 | 0 · 0 | |
-| Tempo de GPU | 1 h 20 | ~6 h | |
+| Kaggle público | **0,43175** | 0,40667 | 0,39329 |
+| `val_prova` (só registro) | 0,6589 | 0,6898 | 0,6901 (ANEEL 0,779 · CEMIG 0,548) |
+| `val_prova` contra o EXP-005 (bootstrap por documento) | +0,004, empate | +0,035, ganha | +0,036 [+0,000, +0,071], ganha |
+| `val_prova` contra o EXP-010 | — | +0,031 [−0,001, +0,064], empate | +0,031 [−0,004, +0,067], empate |
+| Tamanho médio da resposta no `test.csv` (tokens) | 13,3 | 13,1 | 12,7 |
+| Respostas vazias · cortadas | 0 · 0 | 0 · 0 | 0 · 0 |
+| Respostas diferentes no `test.csv` | 13 de 40 do EXP-005 | 29 de 40 do EXP-005 | 6 de 40 do EXP-012 |
+| Tempo de GPU | 1 h 20 | ~6 h | 1 h 20 (250 passos, ~19 s cada, sobre o EXP-012) |
+
+Recompensa média no treino, em blocos de 25 passos: 0,722 · 0,741 · 0,713 · 0,704 · 0,735 · 0,740 · 0,704 · 0,740 · 0,758 · 0,750. A melhor das 8 ficou entre 0,83 e 0,89. CSV `submissions/exp-014_oficial.csv` (sha `830ef55f`).
 
 ## Análise
 
-A preencher.
+- O reforço não somou nada por cima dos blocos. Mudou só 6 das 40 respostas do EXP-012 (sobre o EXP-005, tinham sido 13), e a nota ficou no mesmo lugar: 0,393 contra 0,407, menos de meia pergunta do placar.
+- O EXP-012 já parte mais alto nas perguntas com outras palavras: recompensa média de ~0,73, contra ~0,61 do EXP-005 no EXP-010. Sobra menos espaço entre a resposta gulosa e a melhor das 8, e é desse espaço que o reforço vive.
+- **A régua e o Kaggle discordam na ordem.** Na `val_prova`, o EXP-012 e o EXP-014 ficam ~0,031 acima do EXP-010 (empate pelo intervalo, por pouco). No Kaggle, ficam 0,025 e 0,038 abaixo. São 154 perguntas de documentos vistos contra ~32 do placar público. Pelo ADR-0009, quem decide é o Kaggle, e o EXP-010 continua o melhor.
 
 ## Próximo passo
 
-A preencher.
+O EXP-010 fica como melhor modelo do MVP 7.6. A discordância entre a régua e o Kaggle entra na escolha do modelo final, que é do time.

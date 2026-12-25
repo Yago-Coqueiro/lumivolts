@@ -62,6 +62,20 @@ Três técnicas do regulamento (itens 1.2 e 1.3), todas sobre o EXP-005 e julgad
 - A expansão é feita na carga (`carregar(..., expansao=[...])`), sem gravar outro checkpoint. O `expansao.json` na pasta do adapter faz o `predict` e o `src.eval.run` remontarem os 46 blocos.
 - Na VM, qualquer um deles roda com `bash scripts/vm/py_vm.sh` (ambiente, vigia de memória e `TIMEOUT`).
 - Pré-teste antes de gastar as horas: `scripts/eval/folga.py` mede a melhor de 8 sorteadas e a resposta com o trecho contra a gulosa.
+- O `grpo.py` também parte de um adapter com blocos novos: os blocos ficam congelados e só o LoRA treina (EXP-014).
+
+Resultado no Kaggle (o EXP-005 tinha 0,35237):
+
+| Experimento | Técnica | GPU | Kaggle | Veredito |
+| --- | --- | --- | --- | --- |
+| [EXP-010](experimentos/EXP-010-grpo.md) | Reforço sobre o EXP-005 | 1 h 20 | **0,43175** | ganha; o melhor do MVP 7.6 |
+| [EXP-011](experimentos/EXP-011-destilacao.md) | Destilação sobre o EXP-005 | ~2 h | 0,35303 | empate com o EXP-005; descartado |
+| [EXP-012](experimentos/EXP-012-blocos-novos.md) | Blocos novos, receita do EXP-005 | ~6 h | 0,40667 | ganha do EXP-005; empate com o EXP-010 |
+| [EXP-014](experimentos/EXP-014-grpo-blocos.md) | Reforço sobre o EXP-012 | 1 h 20 | 0,39329 | perde do EXP-010; descartado |
+
+- O reforço ganha porque concentra a probabilidade numa resposta que o modelo já dá às vezes. A destilação ensina a forma da resposta do professor, não o fato que ele leu.
+- Os blocos novos treinados por inteiro ajudam onde dobrar o LoRA não ajudou: na `val_prova`, o EXP-012 ganha do EXP-005 por +0,035.
+- O reforço por cima dos blocos mudou só 6 de 40 respostas e não somou nada: o EXP-012 já parte de uma recompensa mais alta, e sobra menos espaço para o reforço.
 
 ## Configuração de partida
 

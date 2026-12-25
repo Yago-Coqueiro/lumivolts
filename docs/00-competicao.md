@@ -92,13 +92,6 @@ No Kaggle: até 5 submissões por dia; `id,answer`, uma linha por pergunta; ID a
 | Entrega dos finalistas | adaptador LoRA **ou** checkpoint, com instruções | modelo completo em safetensors, com o LoRA incorporado | regulamento |
 | Troca de código e dados | regra 5.d: em privado, só dentro da equipe inscrita. Regra 6.b: o que for compartilhado em público vai também para o fórum ou os notebooks da competição | GitHub e dados públicos na entrega | as duas: os três integrantes na mesma equipe do Kaggle, e o time decide se o repositório fica público antes da entrega ([`tarefas.md`](tarefas.md)) |
 
-## Perguntas para o canal oficial
+## Dúvidas de regra
 
-- Qual é a revisão oficial do Lumi-4B? (usamos a `27b30f40`)
-- Onde está o teste público de compatibilidade? (procurado em 22/12 no Hugging Face da organização, no GitHub e no Kaggle: não achamos)
-- Qual versão do Transformers a avaliação usa, e com `trust_remote_code`? Em algumas versões o código do Lumi estraga pesos na carga ([`04-treino.md`](04-treino.md#defeito-de-carga-do-lumi)). O defeito é do modelo base e atinge todas as equipes.
-- Podemos publicar o `modeling_nemotron_h.py` com as duas linhas que corrigem isso?
-- O avaliador envia só a pergunta? Qual token encerra a resposta, `<|im_end|>` ou `</s>`? (treinamos para os dois)
-- Que licença declarar no modelo publicado?
-- Podemos usar os enunciados do `test.csv`, sem as respostas, para escolher quais **documentos** reforçar no treino? O regulamento proíbe itens do golden set privado, e a regra 4.b do Kaggle proíbe usar rotulação humana dos dados de teste. A [ADR-0008](decisoes/0008-nucleo-da-prova.md) depende da resposta.
-- O gabarito é uma resposta curta ou uma frase inteira? (treinamos para resposta curta)
+Decisão do time (25/12): **não perguntamos à organização.** A régua é o regulamento: o que está escrito vale, e o que não está escrito não é regra. As dúvidas técnicas, como a carga com o código do Lumi e o token de fim, se resolvem com teste nosso, como o do `fundir.py`.
