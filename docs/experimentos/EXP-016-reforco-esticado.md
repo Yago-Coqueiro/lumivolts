@@ -1,4 +1,4 @@
-# EXP-021: reforço esticado (EXP-005 + 1,5 × reforço)
+# EXP-016: reforço esticado (EXP-005 + 1,5 × reforço)
 
 - **Data:** 2026-12-25
 - **Autor:** Yago (com o Claude)
@@ -19,8 +19,8 @@ O reforço do EXP-010 fez uma passada só, com a recompensa média ainda plana (
 - Comando (na VM):
 
 ```bash
-python -m src.model.somar --alvo outputs/exp-005/epoca-4 --delta outputs/exp-010 outputs/exp-005/epoca-4 1.5 --out outputs/exp-021
-TIMEOUT=1200 bash scripts/vm/py_vm.sh -m src.infer.predict --config configs/infer_oficial.yaml --prompt oficial --adapter outputs/exp-021 --out submissions/exp-021_oficial.csv
+python -m src.model.somar --alvo outputs/exp-005/epoca-4 --delta outputs/exp-010 outputs/exp-005/epoca-4 1.5 --out outputs/exp-016
+TIMEOUT=1200 bash scripts/vm/py_vm.sh -m src.infer.predict --config configs/infer_oficial.yaml --prompt oficial --adapter outputs/exp-016 --out submissions/exp-016_oficial.csv
 ```
 
 ## Resultado
@@ -33,13 +33,13 @@ TIMEOUT=1200 bash scripts/vm/py_vm.sh -m src.infer.predict --config configs/infe
 | Tamanho médio da resposta (tokens) | 12,5 | 13,3 | 14,4 |
 | Tempo de GPU | — | 1 h 20 | ~1 min (só o CSV) |
 
-CSV `submissions/exp-021_oficial.csv` (sha `9905948b`).
+CSV `submissions/exp-016_oficial.csv` (sha `9905948b`). No Kaggle, o envio de 25/12 às 21:02 aparece com o nome antigo, `exp-021_oficial.csv` (ref 60466530): a numeração passou a seguir a ordem do Kaggle depois do envio.
 
 ## Análise
 
 - Decide o Kaggle ([ADR-0009](../decisoes/0009-kaggle-decide.md)): para ganhar, precisava de 0,46175. **Ficou 0,033 abaixo do EXP-010**, o que pela regra é derrota. Ainda fica +0,047 acima do EXP-005.
 - Esticar o reforço passou do ponto: das 8 respostas que mudaram em relação ao EXP-010, o saldo foi de ~1 pergunta perdida no placar público. As respostas ficaram um pouco mais longas (14,4 tokens, contra 13,3).
-- A recompensa plana no treino do EXP-010 não queria dizer espaço sobrando nessa direção. O que sobra para o reforço está nas perguntas em que as 8 respostas erram, e é isso que o reforço 2.0 (EXP-023) ataca, com o gabarito no grupo.
+- A recompensa plana no treino do EXP-010 não queria dizer espaço sobrando nessa direção. O que sobra para o reforço está nas perguntas em que as 8 respostas erram, e é isso que o reforço 2.0 (EXP-018) ataca, com o gabarito no grupo.
 
 ## Próximo passo
 

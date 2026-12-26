@@ -1,4 +1,4 @@
-# EXP-020: transplante do reforço para o EXP-012
+# EXP-015: transplante do reforço para o EXP-012
 
 - **Data:** 2026-12-25
 - **Autor:** Yago (com o Claude)
@@ -21,8 +21,8 @@ O que o reforço mudou nos pesos (EXP-010 − EXP-005) é quase ortogonal ao que
 - Comando (na VM; a soma leva 3 s, sem GPU):
 
 ```bash
-python -m src.model.somar --alvo outputs/exp-012/epoca-4 --delta outputs/exp-010 outputs/exp-005/epoca-4 1 --out outputs/exp-020
-TIMEOUT=1200 bash scripts/vm/py_vm.sh -m src.infer.predict --config configs/infer_oficial.yaml --prompt oficial --adapter outputs/exp-020 --out submissions/exp-020_oficial.csv
+python -m src.model.somar --alvo outputs/exp-012/epoca-4 --delta outputs/exp-010 outputs/exp-005/epoca-4 1 --out outputs/exp-015
+TIMEOUT=1200 bash scripts/vm/py_vm.sh -m src.infer.predict --config configs/infer_oficial.yaml --prompt oficial --adapter outputs/exp-015 --out submissions/exp-015_oficial.csv
 ```
 
 ## Resultado
@@ -44,4 +44,4 @@ TIMEOUT=1200 bash scripts/vm/py_vm.sh -m src.infer.predict --config configs/infe
 
 ## Próximo passo
 
-O transplante sobre outro SFT só vale quando muda respostas. O EXP-021 (reforço esticado sobre o EXP-005) muda 8 das 40 do EXP-010 e vai ao Kaggle.
+O transplante sobre outro SFT só vale quando muda respostas. O EXP-016 (reforço esticado sobre o EXP-005) muda 8 das 40 do EXP-010 e vai ao Kaggle.

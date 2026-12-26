@@ -12,8 +12,8 @@ Se o alvo tem blocos novos (`expansao.json`, EXP-012), as camadas dos adapters d
 posições do modelo expandido; os blocos novos (`modules_to_save`) e o `expansao.json` vêm do alvo.
 
 Uso (sem GPU; os adapters são lidos do disco):
-  python -m src.model.somar --alvo outputs/exp-012/epoca-4 --delta outputs/exp-010 outputs/exp-005/epoca-4 1 --out outputs/exp-020
-  python -m src.model.somar --alvo outputs/exp-005/epoca-4 --delta outputs/exp-010 outputs/exp-005/epoca-4 1.5 --out outputs/exp-021
+  python -m src.model.somar --alvo outputs/exp-012/epoca-4 --delta outputs/exp-010 outputs/exp-005/epoca-4 1 --out outputs/exp-015
+  python -m src.model.somar --alvo outputs/exp-005/epoca-4 --delta outputs/exp-010 outputs/exp-005/epoca-4 1.5 --out outputs/exp-016
 """
 
 from __future__ import annotations

@@ -137,8 +137,8 @@ def token_f1(pred: str, gold: str) -> float:
 | EXP-005 + destilação com o trecho (EXP-011), perfil oficial | `val_prova` 0,6419 (ANEEL 0,694 · CEMIG 0,557), empate | 0,35303 |
 | Receita do EXP-005 com 4 blocos MLP novos, 46 blocos (EXP-012, época 4), perfil oficial | `val_prova` 0,6898 (ANEEL 0,775 · CEMIG 0,553), ganha do EXP-005 (+0,035 [+0,003, +0,068]) | 0,40667 |
 | EXP-012 + reforço (GRPO) do EXP-010 (EXP-014), perfil oficial | `val_prova` 0,6901 (ANEEL 0,779 · CEMIG 0,548); contra o EXP-010, +0,031 [−0,004, +0,067], empate | 0,39329 |
-| EXP-012 + (EXP-010 − EXP-005), soma dos adapters sem treino (EXP-020), perfil oficial | — | não enviado (CSV idêntico ao do EXP-012) |
-| EXP-005 + 1,5 × (EXP-010 − EXP-005), soma dos adapters sem treino (EXP-021), perfil oficial | — | 0,39892 |
+| EXP-012 + (EXP-010 − EXP-005), soma dos adapters sem treino (EXP-015), perfil oficial | — | não enviado (CSV idêntico ao do EXP-012) |
+| EXP-005 + 1,5 × (EXP-010 − EXP-005), soma dos adapters sem treino (EXP-016), perfil oficial | — | 0,39892 |
 
 ### Régua × Kaggle (24/12)
 
