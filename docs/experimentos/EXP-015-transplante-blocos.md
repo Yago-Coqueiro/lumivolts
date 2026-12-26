@@ -30,6 +30,7 @@ TIMEOUT=1200 bash scripts/vm/py_vm.sh -m src.infer.predict --config configs/infe
 | Métrica | EXP-012 | EXP-010 | Este |
 | --- | --- | --- | --- |
 | Kaggle público | 0,40667 | **0,43175** | não enviado: o CSV é idêntico ao do EXP-012 (sha `fa948216`), então a nota seria 0,40667 |
+| `val_prova` (só registro) | 0,6898 (ANEEL 0,775 · CEMIG 0,553) | 0,6589 (ANEEL 0,722 · CEMIG 0,557) | 0,6873 (ANEEL 0,781 · CEMIG 0,536) |
 | Respostas diferentes no `test.csv` | — | 28 de 40 do EXP-012 | **0 de 40** do EXP-012 · 28 de 40 do EXP-010 |
 | Respostas que param sozinhas · cortadas | 40 · 0 | 40 · 0 | 40 · 0 |
 | Tamanho médio da resposta (tokens) | 13,1 | 13,3 | 13,1 |

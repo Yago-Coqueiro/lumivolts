@@ -153,7 +153,8 @@ As 20 perguntas públicas da ANEEL são todas sobre atos da prioridade 1, que t�
 | `p2` | despachos e especificações técnicas | 1.878 | 5.508 |
 | `p3` | votos, notas técnicas e anexos | 2.186 | 4.322 |
 | `val` | sorteio para a `val_prova`, uma pergunta por fato | 220 | 438 |
-| `nucleo` | segunda passada no que a prova pública mais cobra, só com os fatos que faltam ([ADR-0008](decisoes/0008-nucleo-da-prova.md), proposta) | 257 | 1.393 |
+| `p1-aneel-lacunas` · `p1-cemig-lacunas` | segunda passada na prioridade 1 inteira, só com os fatos que faltam ([ADR-0010](decisoes/0010-segunda-passada-p1.md)) | 536 · 2.973 | 10 e 6 por alvo |
+| `nucleo` | o recorte do [ADR-0008](decisoes/0008-nucleo-da-prova.md), que o ADR-0010 substituiu; não rodou | 257 | 1.393 |
 | `val-nucleo` | o mesmo recorte, para a `val_prova` v2 | 174 | 689 |
 | `val-grandes` | validação só dos 32 documentos com 100 fatos ou mais no treino (`configs/val_grandes.yaml`) | 203 | 811 |
 | `antigos` | os 3.803 fatos do Qwen3-8B, que passam só pela conferência | 2.190 | — |
@@ -171,6 +172,18 @@ CONJUNTO=p1-aneel GERADOR=gemma bash scripts/qa/fatos_vm.sh                 # na
 python -m src.data.fatos amostra --conjunto piloto --gerador gemma --n 50   # para conferir à mão
 python -m src.data.montar --config configs/montar/exp005.yaml
 ```
+
+### Segunda passada (ADR-0010, 25 e 26/12)
+
+O Gemma relê os mesmos alvos da prioridade 1 com os fatos já aprovados no prompt e escreve só os que faltam (`com_lacunas` e o prompt `lacunas` de `fatos.py`). A conferência é a mesma.
+
+| Conjunto | Fatos aprovados | Perguntas | Documentos | Taxa de aprovação | Palavras na resposta (mediana) | GPU |
+| --- | --- | --- | --- | --- | --- | --- |
+| `p1-aneel-lacunas` | 700 | 1.884 | 108 | 0,666 | 3 | 1 h 23 |
+| `p1-cemig-lacunas` | 4.549 | 11.803 | 48 | 0,711 | 6 | 7 h 33 |
+
+- 60 dos 700 fatos da ANEEL e 408 dos 4.549 da CEMIG (~9%) têm a mesma resposta de um fato antigo do mesmo alvo. Em ~metade é outro fato com a mesma resposta (outro polígono, outro prazo); na outra metade é o mesmo fato com outras palavras, que vira mais uma pergunta sobre ele, e a pergunta idêntica sai na montagem. Nas amostras de 15 fatos de cada fonte (seed 42), aparecem tarifas, garantias físicas, prazos de vigência, remissões, valores de tabela das NDs e condições de proteção.
+- `configs/montar/exp018.yaml` = o do EXP-005 + os dois arquivos, com 3 cópias: **63.478 perguntas** de 21.882 fatos e 590 documentos (o EXP-005 tinha 48.437). O filtro de contaminação tirou 10 perguntas parecidas com o `test.csv` e 969 parecidas com as validações.
 
 ### Perguntas com outras palavras (proposta)
 

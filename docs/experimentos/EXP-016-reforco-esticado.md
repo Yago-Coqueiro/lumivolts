@@ -28,6 +28,7 @@ TIMEOUT=1200 bash scripts/vm/py_vm.sh -m src.infer.predict --config configs/infe
 | Métrica | EXP-005 | EXP-010 | Este |
 | --- | --- | --- | --- |
 | Kaggle público | 0,35237 | **0,43175** | 0,39892 |
+| `val_prova` (só registro) | 0,6546 (ANEEL 0,726 · CEMIG 0,540) | 0,6589 (ANEEL 0,722 · CEMIG 0,557) | 0,6600 (ANEEL 0,723 · CEMIG 0,558) |
 | Respostas diferentes no `test.csv` | — | 13 de 40 do EXP-005 | 15 de 40 do EXP-005 · 8 de 40 do EXP-010 |
 | Respostas que param sozinhas · cortadas | 40 · 0 | 40 · 0 | 40 · 0 |
 | Tamanho médio da resposta (tokens) | 12,5 | 13,3 | 14,4 |
@@ -39,7 +40,7 @@ CSV `submissions/exp-016_oficial.csv` (sha `9905948b`). No Kaggle, o envio de 25
 
 - Decide o Kaggle ([ADR-0009](../decisoes/0009-kaggle-decide.md)): para ganhar, precisava de 0,46175. **Ficou 0,033 abaixo do EXP-010**, o que pela regra é derrota. Ainda fica +0,047 acima do EXP-005.
 - Esticar o reforço passou do ponto: das 8 respostas que mudaram em relação ao EXP-010, o saldo foi de ~1 pergunta perdida no placar público. As respostas ficaram um pouco mais longas (14,4 tokens, contra 13,3).
-- A recompensa plana no treino do EXP-010 não queria dizer espaço sobrando nessa direção. O que sobra para o reforço está nas perguntas em que as 8 respostas erram, e é isso que o reforço 2.0 (EXP-018) ataca, com o gabarito no grupo.
+- A recompensa plana no treino do EXP-010 não queria dizer espaço sobrando nessa direção. O que sobra para o reforço está nas perguntas em que as 8 respostas erram, e é isso que o reforço 2.0 (EXP-017) ataca, com o gabarito no grupo.
 
 ## Próximo passo
 
