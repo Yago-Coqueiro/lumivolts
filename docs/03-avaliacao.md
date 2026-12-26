@@ -131,12 +131,14 @@ def token_f1(pred: str, gold: str) -> float:
 | Lumi-4B + LoRA r=16, 5 épocas, formato antigo (EXP-006, época 4) | 0,2947 (ANEEL 0,347 · CEMIG 0,276); vistos 0,3029 | não enviado |
 | Lumi-4B + LoRA r=16, formato da prova, 4 épocas (EXP-004, época 4), perfil oficial | 0,2954 (ANEEL 0,344 · CEMIG 0,277); vistos 0,3413. O EXP-002 no mesmo perfil: 0,2455 e 0,2791 | 0,23043 |
 | Lumi-4B + LoRA r=16, + prioridade 1, 4 épocas (EXP-005, época 4), perfil oficial | `val_prova` 0,6546 (ANEEL 0,726 · CEMIG 0,540) | 0,35237 |
-| O mesmo com LoRA r=32 (EXP-008, época 4), perfil oficial | `val_prova` 0,6598 (ANEEL 0,729 · CEMIG 0,549), empate | não enviado |
+| O mesmo com LoRA r=32 (EXP-008, época 4), perfil oficial | `val_prova` 0,6598 (ANEEL 0,729 · CEMIG 0,549), empate | 0,28166 (enviado pelo Kauã em 25/12) |
 | EXP-005 + textos de leitura (EXP-007, época 4), perfil oficial | `val_prova` 0,6588 (ANEEL 0,733 · CEMIG 0,540), empate | 0,29491 |
 | EXP-005 + reforço (GRPO) com o Token F1 como recompensa (EXP-010), perfil oficial | `val_prova` 0,6589 (ANEEL 0,722 · CEMIG 0,557), empate | **0,43175** |
 | EXP-005 + destilação com o trecho (EXP-011), perfil oficial | `val_prova` 0,6419 (ANEEL 0,694 · CEMIG 0,557), empate | 0,35303 |
 | Receita do EXP-005 com 4 blocos MLP novos, 46 blocos (EXP-012, época 4), perfil oficial | `val_prova` 0,6898 (ANEEL 0,775 · CEMIG 0,553), ganha do EXP-005 (+0,035 [+0,003, +0,068]) | 0,40667 |
 | EXP-012 + reforço (GRPO) do EXP-010 (EXP-014), perfil oficial | `val_prova` 0,6901 (ANEEL 0,779 · CEMIG 0,548); contra o EXP-010, +0,031 [−0,004, +0,067], empate | 0,39329 |
+| EXP-012 + (EXP-010 − EXP-005), soma dos adapters sem treino (EXP-020), perfil oficial | — | não enviado (CSV idêntico ao do EXP-012) |
+| EXP-005 + 1,5 × (EXP-010 − EXP-005), soma dos adapters sem treino (EXP-021), perfil oficial | — | 0,39892 |
 
 ### Régua × Kaggle (24/12)
 

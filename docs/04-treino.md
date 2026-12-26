@@ -72,10 +72,13 @@ Resultado no Kaggle (o EXP-005 tinha 0,35237):
 | [EXP-011](experimentos/EXP-011-destilacao.md) | Destilação sobre o EXP-005 | ~2 h | 0,35303 | empate com o EXP-005; descartado |
 | [EXP-012](experimentos/EXP-012-blocos-novos.md) | Blocos novos, receita do EXP-005 | ~6 h | 0,40667 | ganha do EXP-005; empate com o EXP-010 |
 | [EXP-014](experimentos/EXP-014-grpo-blocos.md) | Reforço sobre o EXP-012 | 1 h 20 | 0,39329 | perde do EXP-010; descartado |
+| [EXP-020](experimentos/EXP-020-transplante-blocos.md) | Transplante sem treino: EXP-012 + (EXP-010 − EXP-005) | ~1 min | não enviado | CSV igual ao do EXP-012; descartado |
+| [EXP-021](experimentos/EXP-021-reforco-esticado.md) | Reforço esticado sem treino: EXP-005 + 1,5 × (EXP-010 − EXP-005) | ~1 min | 0,39892 | perde do EXP-010; descartado |
 
 - O reforço ganha porque concentra a probabilidade numa resposta que o modelo já dá às vezes. A destilação ensina a forma da resposta do professor, não o fato que ele leu.
 - Os blocos novos treinados por inteiro ajudam onde dobrar o LoRA não ajudou: na `val_prova`, o EXP-012 ganha do EXP-005 por +0,035.
 - O reforço por cima dos blocos mudou só 6 de 40 respostas e não somou nada: o EXP-012 já parte de uma recompensa mais alta, e sobra menos espaço para o reforço.
+- Somar adapters sem treinar (`src/model/somar.py`, soma exata dos LoRA, MVP 7.7) não rendeu: o delta do reforço é ~1,3% do LoRA do SFT e não vira nenhuma resposta do EXP-012; esticado 1,5 vez sobre o EXP-005, passa do ponto e perde ~1 pergunta do EXP-010.
 
 ## Configuração de partida
 
