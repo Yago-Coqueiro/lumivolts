@@ -11,6 +11,10 @@ abaixo dela, inclusive o fato do documento vizinho, que o SFT nunca mostra como 
 - Uma pergunta por vez, com as G cópias do prompt do mesmo tamanho: sem padding à esquerda, que a Mamba trata pior.
 - `fim_ancora` ("</s>"): o EXP-005 aprendeu a escrever <|im_end|></s>. O sorteio para no <|im_end|>, então o </s> é
   acrescentado e treinado com peso fixo (como no SFT), para o modelo continuar parando num avaliador que só conhece </s>.
+- `ouro` (MVP 7.7, Golden-GRPO do GRIN): se a melhor das G respostas fica abaixo de `limiar`, a pior vira o gabarito.
+  O reforço só ensina onde o modelo às vezes acerta; com o gabarito no grupo, o fato que ele nunca alcança também ganha
+  sinal, e as respostas erradas (o documento vizinho) descem. A recompensa registrada continua a das sorteadas.
+- `pular_cheios`: grupo com as G respostas certas não faz backward (só o </s> da âncora mudaria).
 
   python -m src.train.grpo --config configs/train/exp010_grpo.yaml --limit 20          # na VM, teste pequeno
   python -m src.train.grpo --config configs/train/exp010_grpo.yaml --resume            # retoma do último checkpoint
@@ -50,6 +54,15 @@ def vantagens(recs: list[float], normalizar_std: bool = False) -> list[float]:
         dp = (sum(a * a for a in adv) / len(adv)) ** 0.5
         adv = [a / dp for a in adv] if dp > 1e-6 else [0.0] * len(adv)
     return adv
+
+
+def com_ouro(resp: list[list[int]], recs: list[float], ouro: list[int], rec_ouro: float,
+             limiar: float) -> tuple[list[list[int]], list[float], bool]:
+    """Troca a pior resposta pelo gabarito quando nenhuma chega ao limiar. Devolve cópias e se trocou."""
+    if not resp or max(recs) >= limiar:
+        return resp, recs, False
+    pior = min(range(len(recs)), key=recs.__getitem__)
+    return [*resp[:pior], ouro, *resp[pior + 1:]], [*recs[:pior], rec_ouro, *recs[pior + 1:]], True
 
 
 def escolher_perguntas(pares: list[dict[str, Any]], maximo: int | None, rng: random.Random) -> list[dict[str, Any]]:
@@ -187,6 +200,10 @@ def main(argv: list[str] | None = None) -> int:
     stop_ids = ids_de_parada(tok, icfg["stop_tokens"])
     ancora = tok.convert_tokens_to_ids(g["fim_ancora"]) if g.get("fim_ancora") else None
     pad_id = tok.pad_token_id if tok.pad_token_id is not None else stop_ids[0]
+    ouro_cfg = g.get("ouro")
+    fim_ouro = tok.convert_tokens_to_ids(ouro_cfg.get("fim", "<|im_end|>")) if ouro_cfg else None
+    if ouro_cfg and fim_ouro not in stop_ids:
+        raise ValueError(f"o fim do gabarito ({ouro_cfg.get('fim')}) precisa ser um token de parada: {stop_ids}")
     por_passo = g["perguntas_por_passo"]
     hist_csv = out / "grpo.csv"
     novo = not hist_csv.exists() or not retomar
@@ -198,20 +215,27 @@ def main(argv: list[str] | None = None) -> int:
     with hist_csv.open("w" if novo else "a", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh)
         if novo:
-            w.writerow(["passo", "perguntas", "recompensa", "melhor", "com_sinal", "tokens", "perda_rl", "perda_ancora", "s"])
+            w.writerow(["passo", "perguntas", "recompensa", "melhor", "com_sinal", "tokens", "perda_rl", "perda_ancora", "s", "com_ouro"])
         while feitas < len(perguntas):
             lote = perguntas[feitas: feitas + por_passo]
             t = time.perf_counter()
-            recs_todas, melhores, sinal, toks, prl, pan = [], [], 0, [], 0.0, 0.0
+            recs_todas, melhores, sinal, toks, prl, pan, n_ouro = [], [], 0, [], 0.0, 0.0, 0
             for par in lote:
                 prompt, resp = amostrar(model, tok, mensagens(prompt_cfg, par["pergunta"]), g["amostras"],
                                         g["temperatura"], g["max_tokens"], stop_ids, device)
                 recs = [recompensa(tok.decode(r, skip_special_tokens=True), par["resposta"],
                                    bool(r) and r[-1] in stop_ids, g["sem_fim_vale"]) for r in resp]
-                adv = vantagens(recs, g.get("normalizar_std", False))
                 recs_todas += recs
                 melhores.append(max(recs))
                 toks += [len(r) for r in resp]
+                if ouro_cfg:
+                    gab = tok(par["resposta"], add_special_tokens=False)["input_ids"] + [fim_ouro]
+                    resp, recs, trocou = com_ouro(resp, recs, gab, recompensa(par["resposta"], par["resposta"], True, 0.0),
+                                                  ouro_cfg["limiar"])
+                    n_ouro += trocou
+                if g.get("pular_cheios") and min(recs) >= 1.0:
+                    continue
+                adv = vantagens(recs, g.get("normalizar_std", False))
                 if not any(adv) and ancora is None:
                     continue
                 sinal += any(adv)
@@ -226,11 +250,11 @@ def main(argv: list[str] | None = None) -> int:
             passo += 1
             feitas += len(lote)
             linha = [passo, feitas, round(sum(recs_todas) / len(recs_todas), 4), round(sum(melhores) / len(melhores), 4),
-                     sinal, round(sum(toks) / len(toks), 1), round(prl, 5), round(pan, 5), round(time.perf_counter() - t, 1)]
+                     sinal, round(sum(toks) / len(toks), 1), round(prl, 5), round(pan, 5), round(time.perf_counter() - t, 1), n_ouro]
             w.writerow(linha)
             fh.flush()
-            log.info("passo %d (%d/%d): recompensa %.3f · melhor %.3f · %d/%d com sinal · %.1f tokens · %.1f s",
-                     passo, feitas, len(perguntas), linha[2], linha[3], sinal, len(lote), linha[5], linha[8])
+            log.info("passo %d (%d/%d): recompensa %.3f · melhor %.3f · %d/%d com sinal · %d com o gabarito · %.1f tokens · %.1f s",
+                     passo, feitas, len(perguntas), linha[2], linha[3], sinal, len(lote), n_ouro, linha[5], linha[8])
             if passo % g["salvar_cada"] == 0:
                 _salvar(model, opt, out, passo, feitas, rng.getstate())
     model.save_pretrained(out)  # adapter final, no lugar que o predict e o fundir esperam

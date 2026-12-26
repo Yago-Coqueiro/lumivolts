@@ -183,7 +183,7 @@ O Gemma relê os mesmos alvos da prioridade 1 com os fatos já aprovados no prom
 | `p1-cemig-lacunas` | 4.549 | 11.803 | 48 | 0,711 | 6 | 7 h 33 |
 
 - 60 dos 700 fatos da ANEEL e 408 dos 4.549 da CEMIG (~9%) têm a mesma resposta de um fato antigo do mesmo alvo. Em ~metade é outro fato com a mesma resposta (outro polígono, outro prazo); na outra metade é o mesmo fato com outras palavras, que vira mais uma pergunta sobre ele, e a pergunta idêntica sai na montagem. Nas amostras de 15 fatos de cada fonte (seed 42), aparecem tarifas, garantias físicas, prazos de vigência, remissões, valores de tabela das NDs e condições de proteção.
-- `configs/montar/exp018.yaml` = o do EXP-005 + os dois arquivos, com 3 cópias: **63.478 perguntas** de 21.882 fatos e 590 documentos (o EXP-005 tinha 48.437). O filtro de contaminação tirou 10 perguntas parecidas com o `test.csv` e 969 parecidas com as validações.
+- `configs/montar/exp017.yaml` = o do EXP-005 + os dois arquivos, com 3 cópias: **63.478 perguntas** de 21.882 fatos e 590 documentos (o EXP-005 tinha 48.437). O filtro de contaminação tirou 10 perguntas parecidas com o `test.csv` e 969 parecidas com as validações.
 
 ### Perguntas com outras palavras (proposta)
 

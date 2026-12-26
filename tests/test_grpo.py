@@ -92,3 +92,35 @@ def test_ponta_a_ponta_com_modelo_mini_e_retomada(tmp_path, modelo_mini):
     # retomada do último checkpoint: já fez tudo, não treina de novo nem apaga o histórico
     assert G.main([*args, "--resume"]) == 0
     assert len((out / "grpo.csv").read_text(encoding="utf-8").splitlines()) == 3
+
+
+def test_com_ouro_troca_a_pior_so_quando_nenhuma_chega_ao_limiar():
+    resp, recs = [[1], [2], [3]], [0.2, 0.0, 0.4]
+    novas, notas, trocou = G.com_ouro(resp, recs, [9, 9], 1.0, 0.5)
+    assert trocou and novas == [[1], [9, 9], [3]] and notas == [0.2, 1.0, 0.4]
+    assert resp == [[1], [2], [3]] and recs == [0.2, 0.0, 0.4]  # não mexe nas listas de quem chamou
+    assert G.com_ouro(resp, [0.6, 0.0, 0.1], [9], 1.0, 0.5) == (resp, [0.6, 0.0, 0.1], False)
+    assert G.vantagens(notas)[1] > 0  # o gabarito fica acima da média: o grupo ganha sinal
+
+
+def test_com_ouro_o_modelo_que_erra_tudo_tambem_aprende(tmp_path, modelo_mini):
+    """O mini erra todas (F1 0, grupo sem sinal); com o gabarito no grupo, todo grupo tem sinal e o LoRA muda."""
+    pytest.importorskip("peft")
+    from safetensors.torch import load_file
+
+    icfg = yaml.safe_load(Path("configs/infer_oficial.yaml").read_text(encoding="utf-8"))
+    (tmp_path / "infer.yaml").write_text(yaml.safe_dump(icfg, allow_unicode=True), encoding="utf-8")
+    pares = [{"id": f"p{i}", "fato": f"f{i}", "pergunta": f"Qual é o prazo {i}?", "resposta": "90 dias"} for i in range(4)]
+    (tmp_path / "treino.jsonl").write_text("".join(json.dumps(p) + "\n" for p in pares), encoding="utf-8")
+    cfg = yaml.safe_load(Path("configs/train/exp016_grpo_ouro.yaml").read_text(encoding="utf-8"))
+    cfg.update({"infer_config": str(tmp_path / "infer.yaml"), "adapter_inicial": None, "output_dir": str(tmp_path / "out"),
+                "data": {"train": str(tmp_path / "treino.jsonl")}})
+    cfg["grpo"].update({"amostras": 3, "max_tokens": 4, "perguntas_por_passo": 2, "salvar_cada": 10, "chunk_size": None,
+                        "lr": 1e-2, "fim_ancora": None})
+    cfg["lora"]["target_modules"] = ["q_proj", "v_proj"]
+    (tmp_path / "cfg.yaml").write_text(yaml.safe_dump(cfg, allow_unicode=True), encoding="utf-8")
+    assert G.main(["--config", str(tmp_path / "cfg.yaml"), "--snapshot", str(modelo_mini), "--device", "cpu", "--limit", "4"]) == 0
+    linhas = (tmp_path / "out" / "grpo.csv").read_text(encoding="utf-8").splitlines()
+    assert linhas[0].endswith(",com_ouro") and [int(x.split(",")[-1]) for x in linhas[1:]] == [2, 2]
+    assert [int(x.split(",")[4]) for x in linhas[1:]] == [2, 2]  # todo grupo com sinal
+    assert any(v.abs().sum() > 0 for k, v in load_file(tmp_path / "out" / "adapter_model.safetensors").items() if "lora_B" in k)

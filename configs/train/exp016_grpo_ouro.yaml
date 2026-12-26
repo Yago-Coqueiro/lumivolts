@@ -1,0 +1,34 @@
+# EXP-016: reforço 2.0 (MVP 7.7 Etapa C). O do EXP-010 + o gabarito no grupo quando as 8 erram (ouro) e sem backward nos
+# grupos todos certos (pular_cheios), nas 4.996 perguntas com outras palavras, numa passada (~625 passos, ~3,3 h).
+#   AMBIENTE=kernels bash scripts/vm/py_vm.sh -m src.train.grpo --config configs/train/exp016_grpo_ouro.yaml --limit 16 --output-dir outputs/exp-016-teste
+#   AMBIENTE=kernels TIMEOUT=14400 bash scripts/vm/py_vm.sh -m src.train.grpo --config configs/train/exp016_grpo_ouro.yaml --resume
+infer_config: configs/infer_oficial.yaml   # o mesmo prompt da prova: só a pergunta
+prompt: oficial
+seed: 42
+device: cuda
+adapter_inicial: outputs/exp-010  # o melhor do Kaggle (a Etapa A não teve vencedor)
+output_dir: outputs/exp-016
+data:
+  train: data/processed/outras_palavras_treino.jsonl   # as mesmas do EXP-010 (fora as 300 do pré-teste)
+grpo:
+  max_perguntas: null     # todas as 4.996; as 2.000 primeiras são as do EXP-010 (mesma seed, mesma ordem)
+  amostras: 8             # G
+  temperatura: 1.0
+  max_tokens: 64
+  sem_fim_vale: 0.0
+  normalizar_std: false   # vantagem = recompensa − média do grupo (Dr. GRPO)
+  perguntas_por_passo: 8  # 64 respostas por atualização
+  lr: 1.0e-5
+  max_grad_norm: 1.0
+  fim_ancora: "</s>"      # mantém o fim duplo <|im_end|></s> do EXP-005
+  peso_ancora: 1.0
+  ouro:                   # melhor das 8 abaixo do limiar: a pior vira o gabarito + <|im_end|> (GRIN, ReLIFT)
+    limiar: 0.5
+    fim: "<|im_end|>"
+  pular_cheios: true      # as 8 com F1 1: vantagem zero, só a âncora; pula o backward
+  salvar_cada: 50
+  chunk_size: 64
+lora:                     # só se adapter_inicial for null (teste)
+  r: 16
+  alpha: 32
+  target_modules: [q_proj, k_proj, v_proj, o_proj, in_proj, up_proj, down_proj]

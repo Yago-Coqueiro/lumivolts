@@ -1,6 +1,6 @@
-# Treino do EXP-018 (MVP 7.7 Etapa B, ADR-0010): o do EXP-005 + a segunda passada da prioridade 1 (fatos que a primeira
+# Treino do EXP-017 (MVP 7.7 Etapa B, ADR-0010): o do EXP-005 + a segunda passada da prioridade 1 (fatos que a primeira
 # não escolheu, com 3 cópias como os outros). Sem GPU:
-#   python -m src.data.montar --config configs/montar/exp018.yaml [--limit 5]
+#   python -m src.data.montar --config configs/montar/exp017.yaml [--limit 5]
 seed: 42
 catalogo: data/interim/catalogo.jsonl
 fatos:                                # copias = perguntas por fato em cada época
@@ -19,5 +19,5 @@ contaminacao:
     - data/processed/val_prova.jsonl
     - data/processed/qa_val_prova.jsonl
     - data/processed/qa_val_vistos_prova.jsonl
-memoria: {por_fonte: 150, saida: data/processed/memoria_exp018.jsonl}   # uma redação de 300 fatos do treino fica de fora
-saida: data/processed/qa_train_exp018.jsonl
+memoria: {por_fonte: 150, saida: data/processed/memoria_exp017.jsonl}   # uma redação de 300 fatos do treino fica de fora
+saida: data/processed/qa_train_exp017.jsonl
